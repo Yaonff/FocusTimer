@@ -1,0 +1,24 @@
+# ESP-IDF build output and local tools
+build/
+build-*/
+.cache/
+managed_components/
+sdkconfig.old
+compile_commands.json
+.vscode/
+.clangd
+.obsidian/
+
+# Host-test and Python output
+__pycache__/
+*.py[cod]
+*.obj
+*.o
+*.elf
+*.map
+
+# OS metadata
+.DS_Store
+Thumbs.db
+
+# The reviewed firmware, APK and validation records in dist/ are versioned.

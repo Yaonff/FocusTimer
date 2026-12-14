@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.bin binary
+*.apk binary
+*.png binary
+*.jpg binary
+*.zip binary
+# Preserve the delivered files exactly so SHA256SUMS.txt remains valid.
+dist/** -text

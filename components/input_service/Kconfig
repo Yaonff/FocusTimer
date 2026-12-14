@@ -1,0 +1,23 @@
+menu "LIS3DSH input service"
+
+    choice INPUT_TEST_MODE
+        prompt "Input diagnostic mode (rebuild and flash after changing)"
+        default INPUT_TEST_NONE
+        help
+            Keep Normal operation selected for regular use.
+            Diagnostics deliberately stop sampling after the selected fault.
+
+        config INPUT_TEST_NONE
+            bool "Normal operation"
+
+        config INPUT_TEST_I2C_FAILURE
+            bool "Inject three I2C read errors after 100 samples"
+
+        config INPUT_TEST_DELIVERY_OVERFLOW
+            bool "Hold direction delivery until the 4-event FIFO overflows"
+
+        config INPUT_TEST_NO_DATA
+            bool "Inject no fresh data after 100 samples"
+    endchoice
+
+endmenu

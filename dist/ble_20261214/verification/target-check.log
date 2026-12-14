@@ -1,0 +1,20 @@
+PASS: components/board/board_i2c.c
+PASS: components/board/board_current.c
+PASS: components/app_bus/app_bus.c
+PASS: components/lcd_panel/lcd_panel.c
+PASS: components/display_service/display_service.c
+PASS: components/display_service/timer_ui.c
+PASS: components/buzzer_service/buzzer_service.c
+PASS: components/focus_stats/focus_stats.c
+PASS: components/focus_stats/focus_record.c
+PASS: components/ble_service/ble_service.c
+PASS: components/ble_service/focus_protocol.c
+PASS: components/app_core/app_core.c
+PASS: components/app_core/timer_model.c
+PASS: components/lis3dsh/lis3dsh.c
+PASS: components/input_service/input_service.c
+PASS: components/input_service/orientation.c
+PASS: components/input_service/input_delivery.c
+PASS: components/input_service/input_health.c
+PASS: main/app_main.c
+19 ESP32-S3 source checks passed; no firmware link/hardware test implied.

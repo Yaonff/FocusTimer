@@ -1,0 +1,57 @@
+menu "Focus timer board"
+
+    config FOCUS_TIMER_ACCEL_SDA_GPIO
+        int "Accelerometer I2C SDA GPIO"
+        range -1 48
+        default -1
+
+    config FOCUS_TIMER_ACCEL_SCL_GPIO
+        int "Accelerometer I2C SCL GPIO"
+        range -1 48
+        default -1
+
+    config FOCUS_TIMER_ACCEL_INT1_GPIO
+        int "Accelerometer INT1 GPIO"
+        range -1 48
+        default -1
+
+    config FOCUS_TIMER_LCD_CS_GPIO
+        int "ST7796 CS GPIO"
+        range 0 48
+        default 10
+
+    config FOCUS_TIMER_LCD_MOSI_GPIO
+        int "ST7796 MOSI GPIO"
+        range 0 48
+        default 11
+
+    config FOCUS_TIMER_LCD_SCLK_GPIO
+        int "ST7796 SCLK GPIO"
+        range 0 48
+        default 12
+
+    config FOCUS_TIMER_LCD_DC_GPIO
+        int "ST7796 DC GPIO"
+        range 0 48
+        default 13
+
+    config FOCUS_TIMER_LCD_RST_GPIO
+        int "ST7796 reset GPIO"
+        range 0 48
+        default 14
+
+    config FOCUS_TIMER_LCD_CLOCK_HZ
+        int "ST7796 SPI clock in Hz"
+        range 1000000 15000000
+        default 10000000
+
+    config FOCUS_TIMER_LCD_SWAP_RED_BLUE
+        bool "Swap red and blue for the validated ST7796 panel"
+        default y
+
+    config FOCUS_TIMER_BUZZER_GPIO
+        int "MH-FMD active-low buzzer GPIO"
+        range 0 48
+        default 7
+
+endmenu
