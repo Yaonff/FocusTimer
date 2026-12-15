@@ -36,6 +36,8 @@ def main():
     parser.add_argument("--build-dir", type=Path, default=Path("build/ble-clang"))
     parser.add_argument("--config-dir", type=Path)
     parser.add_argument("--picolibc-include", type=Path)
+    parser.add_argument("--define", action="append", default=[],
+                        help="Additional compiler definition, e.g. TIMER_SCREEN_DOWN_ORIENTATION=ORIENTATION_Z_NEG")
     arguments = parser.parse_args()
     root = Path(__file__).resolve().parents[2]
     build = arguments.build_dir.resolve()
@@ -69,6 +71,7 @@ def main():
         if arguments.picolibc_include:
             command.extend(["-isystem", str(arguments.picolibc_include.resolve()),
                             "-D__PICOLIBC_ERRNO_FUNCTION=__errno"])
+        command.extend("-D" + value for value in arguments.define)
         command.extend(["-fsyntax-only", "-Wall", "-Wextra", "-Werror"])
         result = subprocess.run(command, cwd=entry["directory"], capture_output=True)
         if result.returncode:

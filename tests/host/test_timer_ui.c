@@ -123,10 +123,16 @@ int main(int argc, char **argv)
                 }
             }
         }
-        app_view_t done = tick;
+        app_view_t paused = tick;
+        paused.state = APP_VIEW_PAUSED;
+        CHECK(timer_ui_render(&paused, &tick, false) == ESP_OK);
+        CHECK(memcmp(before, screen, sizeof(screen)) != 0);
+        draw_calls = 0;
+        CHECK(timer_ui_render(&paused, &paused, false) == ESP_OK && draw_calls == 0);
+        app_view_t done = paused;
         done.state = APP_VIEW_COMPLETED;
         done.remaining_seconds = 0;
-        CHECK(timer_ui_render(&done, &tick, false) == ESP_OK);
+        CHECK(timer_ui_render(&done, &paused, false) == ESP_OK);
         app_view_t fault = done;
         fault.state = APP_VIEW_INPUT_FAULT;
         fault.fault_reason = 1;
@@ -139,7 +145,7 @@ int main(int argc, char **argv)
         CHECK(memcmp(before, screen, sizeof(screen)) != 0);
         CHECK(timer_ui_render(&fault, &linked, false) == ESP_OK);
         CHECK(memcmp(before, screen, sizeof(screen)) == 0);
-        printf("PASS: UI rotation %d, side glyphs, partial tick, fault and real BLE status\n", rotation);
+        printf("PASS: UI rotation %d, side glyphs, partial tick, pause, fault and BLE status\n", rotation);
     }
     return EXIT_SUCCESS;
 }

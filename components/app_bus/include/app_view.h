@@ -7,6 +7,7 @@ typedef enum {
     APP_VIEW_RUNNING,
     APP_VIEW_COMPLETED,
     APP_VIEW_INPUT_FAULT,
+    APP_VIEW_PAUSED,
 } app_view_state_t;
 
 typedef enum {

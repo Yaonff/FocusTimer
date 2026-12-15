@@ -12,10 +12,11 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "orientation.h"
+#include "timer_config.h"
 
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "%s:%d: %s\n", __func__, __LINE__, #c); exit(EXIT_FAILURE); } } while (0)
 typedef struct { int64_t time; int event; orientation_t direction; app_ble_state_t ble; } step_t;
-static step_t steps[12];
+static step_t steps[24];
 static size_t step_count, current;
 static int64_t now_us;
 static jmp_buf stopped;
@@ -25,11 +26,21 @@ static app_view_t last_view;
 static focus_record_t committed = {17, 5, 1, 0, 0};
 static const focus_record_t boot_base = {17, 5, 1, 0, 0};
 static unsigned beep_attempts, beeps, publishes, rendered;
+static bool saw_paused;
 
 int64_t esp_timer_get_time(void) { return now_us; }
 app_ble_state_t ble_service_get_state(void) { return ble_state; }
 esp_err_t display_service_show(const app_view_t *view)
-{ last_view = *view; ++rendered; return ESP_OK; }
+{
+    if (view->state == APP_VIEW_PAUSED) {
+        CHECK(view->remaining_seconds == 110);
+        CHECK(publishes == 0 && beeps == 0);
+        saw_paused = true;
+    }
+    last_view = *view;
+    ++rendered;
+    return ESP_OK;
+}
 esp_err_t buzzer_service_beep_once(void)
 {
     ++beep_attempts;
@@ -40,6 +51,7 @@ esp_err_t buzzer_service_beep_once(void)
 esp_err_t focus_stats_publish(uint64_t seconds, uint32_t count)
 {
     ++publishes;
+    CHECK((count == 1 && seconds == 120) || (count == 2 && seconds == 720));
     CHECK(focus_record_merge(&boot_base, seconds, count, &committed));
     /* Transport is simulated; exercise the actual protocol and phone receipt path. */
     focus_protocol_t p;
@@ -82,13 +94,30 @@ int main(void)
         orientation_filter_update(&filter, orientation_classify_mg(0, 950, 100), t);
     }
     CHECK(filter.stable == ORIENTATION_Y_POS);
-    const int64_t deadline = 1350000 + 120000000LL;
-    const int64_t second_start = deadline + 1000000;
+    CHECK(timer_config_is_valid());
     steps[step_count++] = (step_t){1000, APP_EVENT_BOOT, ORIENTATION_UNKNOWN, APP_BLE_ADVERTISING};
     steps[step_count++] = (step_t){1350000, APP_EVENT_ORIENTATION_CONFIRMED, filter.stable, APP_BLE_ADVERTISING};
     steps[step_count++] = (step_t){2000000, -1, ORIENTATION_UNKNOWN, APP_BLE_CONNECTED};
     steps[step_count++] = (step_t){3000000, -1, ORIENTATION_UNKNOWN, APP_BLE_READY};
     steps[step_count++] = (step_t){4000000, APP_EVENT_ORIENTATION_CONFIRMED, ORIENTATION_UNKNOWN, APP_BLE_ADVERTISING};
+    /* This first, unfinished attempt must never reach storage or the phone. */
+    steps[step_count++] = (step_t){5350000, APP_EVENT_ORIENTATION_CONFIRMED, ORIENTATION_X_POS, APP_BLE_ADVERTISING};
+    steps[step_count++] = (step_t){6350000, APP_EVENT_ORIENTATION_CONFIRMED, ORIENTATION_Y_POS, APP_BLE_ADVERTISING};
+    int64_t deadline = 6350000 + 120000000LL;
+    const bool pause_enabled = TIMER_SCREEN_UP_ORIENTATION != ORIENTATION_UNKNOWN;
+    if (pause_enabled) {
+        steps[step_count++] = (step_t){16350000, APP_EVENT_ORIENTATION_CONFIRMED,
+                                      TIMER_SCREEN_UP_ORIENTATION, APP_BLE_ADVERTISING};
+        steps[step_count++] = (step_t){100000000, APP_EVENT_ORIENTATION_CONFIRMED,
+                                      TIMER_SCREEN_DOWN_ORIENTATION, APP_BLE_ADVERTISING};
+        steps[step_count++] = (step_t){deadline + 1000000, -1, ORIENTATION_UNKNOWN, APP_BLE_READY};
+        steps[step_count++] = (step_t){150000000, APP_EVENT_ORIENTATION_CONFIRMED,
+                                      ORIENTATION_UNKNOWN, APP_BLE_ADVERTISING};
+        steps[step_count++] = (step_t){216350000, APP_EVENT_ORIENTATION_CONFIRMED,
+                                      ORIENTATION_Y_POS, APP_BLE_ADVERTISING};
+        deadline = 216350000 + 110000000LL;
+    }
+    const int64_t second_start = deadline + 1000000;
     steps[step_count++] = (step_t){deadline, -1, ORIENTATION_UNKNOWN, APP_BLE_ADVERTISING};
     steps[step_count++] = (step_t){deadline + 50000, -1, ORIENTATION_UNKNOWN, APP_BLE_ADVERTISING};
     steps[step_count++] = (step_t){deadline + 100000, APP_EVENT_ORIENTATION_CONFIRMED, ORIENTATION_Y_POS, APP_BLE_SYNCED};
@@ -103,7 +132,10 @@ int main(void)
     CHECK(committed.completed_seconds == 720 && committed.completed_count == 2);
     CHECK(last_view.state == APP_VIEW_INPUT_FAULT && last_view.ble_state == APP_BLE_CONNECTED);
     CHECK(rendered >= 7);
+    CHECK(saw_paused == pause_enabled);
     puts("PASS: real input filter -> bus -> core -> display/alarm requests -> cumulative snapshot -> phone ACK");
-    puts("PASS: offline countdown, alarm queue retry, same-face deduplication and terminal fault");
+    printf("PASS: incomplete records, offline countdown, alarm retry, fault; pause-up=%s pause-down=%s\n",
+           timer_orientation_name(TIMER_SCREEN_UP_ORIENTATION),
+           timer_orientation_name(TIMER_SCREEN_DOWN_ORIENTATION));
     return EXIT_SUCCESS;
 }

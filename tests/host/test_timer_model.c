@@ -41,7 +41,7 @@ static bool motion_and_same_side_keep_deadline(void)
     CHECK(report(&timer, ORIENTATION_Y_POS, 1000000, 1000000, 1000000));
     const int64_t deadline = timer.deadline_us;
     CHECK(!report(&timer, ORIENTATION_UNKNOWN, 0, 2000000, 2000000));
-    CHECK(!report(&timer, ORIENTATION_Z_POS, 3000000, 3000000, 3000000));
+    CHECK(!report(&timer, ORIENTATION_UNKNOWN, 0, 3000000, 3000000));
     CHECK(!report(&timer, ORIENTATION_Y_POS, 4000000, 4000000, 4000000));
     CHECK(timer.deadline_us == deadline);
     CHECK(!timer_model_tick(&timer, 4500000));
@@ -64,7 +64,7 @@ static bool autonomous_expiry_retry_and_rearm(void)
     timer_model_beep_queued(&timer);
     CHECK(!timer_model_tick(&timer, deadline + 200000));
     CHECK(!report(&timer, ORIENTATION_UNKNOWN, 0, deadline + 300000, deadline + 300000));
-    CHECK(!report(&timer, ORIENTATION_Z_POS, deadline + 400000, deadline + 400000, deadline + 400000));
+    CHECK(!report(&timer, ORIENTATION_UNKNOWN, 0, deadline + 400000, deadline + 400000));
     CHECK(!report(&timer, ORIENTATION_Y_POS, deadline + 500000, deadline + 500000, deadline + 500000));
     CHECK(!timer_model_tick(&timer, deadline + 600000));
     CHECK(timer.view.state == APP_VIEW_COMPLETED && timer.beep_queued);
@@ -148,6 +148,43 @@ static bool real_filter_through_shaking_and_turn(void)
     }
     CHECK(timer.view.selected_side == 1 && timer.view.remaining_seconds == 600);
     CHECK(timer.deadline_us == 2670000 + 600000000LL);
+    CHECK(timer.completed_count == 0 && timer.completed_seconds == 0);
+    return true;
+}
+
+static bool non_countdown_faces_follow_configuration(void)
+{
+    const orientation_t neutral[] = {ORIENTATION_Z_POS, ORIENTATION_Z_NEG};
+    for (size_t i = 0; i < sizeof(neutral)/sizeof(neutral[0]); ++i) {
+        timer_model_t timer;
+        timer_model_init(&timer);
+        const bool pauses = timer_role_from_orientation(neutral[i]) == TIMER_FACE_PAUSE;
+        CHECK(report(&timer, ORIENTATION_Y_POS, 1000000, 1000000, 1000000));
+        CHECK(!timer_model_tick(&timer, 10000000));
+        CHECK(report(&timer, neutral[i], 11000000, 11000000, 11000000));
+        CHECK(timer.view.state == (pauses ? APP_VIEW_PAUSED : APP_VIEW_WAITING));
+        CHECK(timer.view.selected_side == (pauses ? 0 : -1));
+        CHECK(timer.deadline_us == 0 && timer.view.remaining_seconds == (pauses ? 110u : 0u));
+        CHECK(!timer_model_tick(&timer, 200000000));
+        CHECK(timer.completed_count == 0 && timer.completed_seconds == 0);
+        CHECK(report(&timer, ORIENTATION_Y_POS, 201000000, 201000000, 201000000));
+        CHECK(timer.view.remaining_seconds == (pauses ? 110u : 120u));
+        CHECK(timer.deadline_us == (pauses ? 311000000 : 321000000));
+    }
+    return true;
+}
+
+static bool completed_face_rearms_after_confirmed_departure(void)
+{
+    timer_model_t timer;
+    timer_model_init(&timer);
+    CHECK(report(&timer, ORIENTATION_Y_POS, 1000000, 1000000, 1000000));
+    CHECK(timer_model_tick(&timer, timer.deadline_us));
+    timer_model_beep_queued(&timer);
+    (void)report(&timer, ORIENTATION_Z_POS, 122000000, 122000000, 122000000);
+    CHECK(report(&timer, ORIENTATION_Y_POS, 123000000, 123000000, 123000000));
+    CHECK(timer.view.state == APP_VIEW_RUNNING && timer.view.remaining_seconds == 120);
+    CHECK(timer.completed_count == 1 && timer.completed_seconds == 120);
     return true;
 }
 
@@ -160,6 +197,8 @@ int main(void)
         {"reject stale, future and invalid face events", stale_and_invalid_observations},
         {"terminal fault freezes timer and blocks beep", terminal_fault_freezes_and_blocks_beep},
         {"input filter to countdown under shaking and a deliberate turn", real_filter_through_shaking_and_turn},
+        {"non-countdown faces pause or cancel according to configuration", non_countdown_faces_follow_configuration},
+        {"completed face rearms after a confirmed departure", completed_face_rearms_after_confirmed_departure},
     };
     for (size_t i = 0; i < sizeof(cases)/sizeof(cases[0]); ++i) {
         if (!cases[i].run()) { return EXIT_FAILURE; }

@@ -15,16 +15,18 @@ $commonIncludes = @(
 
 function Build-AndRun {
     param([string]$Name, [string[]]$Includes, [string[]]$Sources,
-          [string[]]$RunArguments = @())
+          [string[]]$RunArguments = @(), [string[]]$Defines = @())
     $executable = Join-Path $OutputDirectory ($Name + '.exe')
     if ($isMsvc) {
         $arguments = @('/nologo', '/utf-8', '/std:c11', '/W3', '/WX', '/D_CRT_SECURE_NO_WARNINGS')
+        $arguments += ($Defines | ForEach-Object { '/D' + $_ })
         $arguments += ($commonIncludes + $Includes | ForEach-Object { '/I' + $_ })
         $arguments += $Sources
         $arguments += @(('/Fo' + $OutputDirectory.Replace('\', '/') + '/'),
                         ('/Fe' + $executable))
     } else {
         $arguments = @('-std=c11', '-Wall', '-Wextra', '-Werror')
+        $arguments += ($Defines | ForEach-Object { '-D' + $_ })
         $arguments += ($commonIncludes + $Includes | ForEach-Object { '-I' + $_ })
         $arguments += $Sources
         $arguments += @('-o', $executable)
@@ -56,6 +58,43 @@ Build-AndRun -Name 'timer_model_tests' -Includes @(
     (Join-Path $projectRoot 'components\input_service\orientation.c')
 )
 
+$pauseIncludes = @(
+    (Join-Path $projectRoot 'components\app_core'),
+    (Join-Path $projectRoot 'components\input_service\include')
+)
+$pauseSources = @(
+    (Join-Path $PSScriptRoot 'test_timer_pause.c'),
+    (Join-Path $projectRoot 'components\app_core\timer_model.c'),
+    (Join-Path $projectRoot 'components\input_service\orientation.c')
+)
+Build-AndRun -Name 'pause_both_z_tests' -Includes $pauseIncludes -Sources $pauseSources
+Build-AndRun -Name 'pause_swapped_z_tests' -Includes $pauseIncludes -Sources $pauseSources `
+    -Defines @('TIMER_SCREEN_UP_ORIENTATION=ORIENTATION_Z_NEG',
+               'TIMER_SCREEN_DOWN_ORIENTATION=ORIENTATION_Z_POS')
+Build-AndRun -Name 'pause_custom_axes_tests' -Includes $pauseIncludes -Sources $pauseSources `
+    -Defines @('TIMER_TOP_ORIENTATION=ORIENTATION_Z_POS',
+               'TIMER_RIGHT_ORIENTATION=ORIENTATION_Y_POS',
+               'TIMER_BOTTOM_ORIENTATION=ORIENTATION_Z_NEG',
+               'TIMER_LEFT_ORIENTATION=ORIENTATION_Y_NEG',
+               'TIMER_SCREEN_UP_ORIENTATION=ORIENTATION_X_POS',
+               'TIMER_SCREEN_DOWN_ORIENTATION=ORIENTATION_X_NEG')
+Build-AndRun -Name 'unbound_screen_tests' -Includes $pauseIncludes -Sources @(
+    (Join-Path $PSScriptRoot 'test_timer_model.c'),
+    (Join-Path $projectRoot 'components\app_core\timer_model.c'),
+    (Join-Path $projectRoot 'components\input_service\orientation.c')
+) -Defines @('TIMER_SCREEN_UP_ORIENTATION=ORIENTATION_UNKNOWN',
+             'TIMER_SCREEN_DOWN_ORIENTATION=ORIENTATION_UNKNOWN')
+foreach ($invalid in @(
+    'TIMER_SCREEN_DOWN_ORIENTATION=ORIENTATION_Y_POS',
+    'TIMER_SCREEN_UP_ORIENTATION=ORIENTATION_Z_NEG',
+    'TIMER_RIGHT_ORIENTATION=ORIENTATION_Y_POS',
+    'TIMER_TOP_MINUTES=100'
+)) {
+    Build-AndRun -Name 'invalid_config_tests' -Includes @() -Sources @(
+        (Join-Path $PSScriptRoot 'test_timer_config.c')
+    ) -Defines @($invalid)
+}
+
 Build-AndRun -Name 'timer_ui_tests' -Includes @(
     (Join-Path $projectRoot 'components\display_service'),
     (Join-Path $projectRoot 'components\lcd_panel\include')
@@ -86,7 +125,7 @@ foreach ($scenario in @('restore', 'migration', 'retry', 'corrupt')) {
     if ($LASTEXITCODE -ne 0) { throw "focus_stats_tests $scenario failed." }
 }
 
-Build-AndRun -Name 'chain_tests' -Includes @(
+$chainIncludes = @(
     (Join-Path $projectRoot 'components\app_core\include'),
     (Join-Path $projectRoot 'components\ble_service\include'),
     (Join-Path $projectRoot 'components\ble_service'),
@@ -94,7 +133,8 @@ Build-AndRun -Name 'chain_tests' -Includes @(
     (Join-Path $projectRoot 'components\display_service\include'),
     (Join-Path $projectRoot 'components\focus_stats\include'),
     (Join-Path $projectRoot 'components\input_service\include')
-) -Sources @(
+)
+$chainSources = @(
     (Join-Path $PSScriptRoot 'test_chain.c'),
     (Join-Path $PSScriptRoot 'host_queue.c'),
     (Join-Path $projectRoot 'components\app_bus\app_bus.c'),
@@ -104,3 +144,7 @@ Build-AndRun -Name 'chain_tests' -Includes @(
     (Join-Path $projectRoot 'components\focus_stats\focus_record.c'),
     (Join-Path $projectRoot 'components\ble_service\focus_protocol.c')
 )
+Build-AndRun -Name 'chain_tests' -Includes $chainIncludes -Sources $chainSources
+Build-AndRun -Name 'unbound_chain_tests' -Includes $chainIncludes -Sources $chainSources `
+    -Defines @('TIMER_SCREEN_UP_ORIENTATION=ORIENTATION_UNKNOWN',
+               'TIMER_SCREEN_DOWN_ORIENTATION=ORIENTATION_UNKNOWN')

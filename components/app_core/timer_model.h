@@ -8,8 +8,11 @@
 typedef struct {
     app_view_t view;
     int64_t deadline_us;
+    int64_t paused_remaining_us;
     int64_t last_observation_us;
-    int64_t last_selection_us;
+    int64_t last_confirmation_us;
+    orientation_t last_orientation;
+    uint32_t session_seconds;
     /* Monotonic totals for this boot, independent of alarm queue retries. */
     uint64_t completed_seconds;
     uint32_t completed_count;
@@ -18,7 +21,8 @@ typedef struct {
 } timer_model_t;
 
 void timer_model_init(timer_model_t *timer);
-/* True only when a different confirmed side starts a new countdown. */
+/* True when a fresh confirmed pose starts, pauses, resumes or abandons a session.
+ * Call tick before observe to finish an already-expired session before a new pose. */
 bool timer_model_observe(timer_model_t *timer, const orientation_state_t *state,
                          int64_t sample_us, int64_t now_us);
 /* Independent of sensor heartbeats. True requests a completion beep. */

@@ -17,6 +17,7 @@
 #include "input_health.h"
 #include "lis3dsh.h"
 #include "orientation.h"
+#include "timer_config.h"
 #include "sdkconfig.h"
 
 #define SENSOR_WAIT_MS 20
@@ -204,8 +205,9 @@ static void sensor_task(void *arg)
                      (int)sample.x, (int)sample.y, (int)sample.z,
                      (unsigned long)notify_total, (unsigned long)timeout_total,
                      (unsigned long)sample_total);
-            ESP_LOGI("ORIENT", "instant=%d stable=%d mg=(%ld,%ld,%ld)",
-                     (int)instant, (int)filter.stable,
+            ESP_LOGI("ORIENT", "instant=%s(%d) stable=%s(%d) mg=(%ld,%ld,%ld)",
+                     timer_orientation_name(instant), (int)instant,
+                     timer_orientation_name(filter.stable), (int)filter.stable,
                      (long)x_mg, (long)y_mg, (long)z_mg);
             last_log = now;
         }

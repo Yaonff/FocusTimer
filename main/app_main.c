@@ -10,10 +10,12 @@
 #include "buzzer_service.h"
 #include "focus_stats.h"
 #include "ble_service.h"
+#include "timer_config.h"
 
 void app_main(void)
 {
     const board_config_t *board = board_get_config();
+    ESP_ERROR_CHECK(timer_config_is_valid() ? ESP_OK : ESP_ERR_INVALID_ARG);
     ESP_ERROR_CHECK(board_pins_are_valid() ? ESP_OK : ESP_ERR_INVALID_ARG);
     ESP_ERROR_CHECK(buzzer_service_start());
 
