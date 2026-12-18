@@ -39,8 +39,21 @@ void input_delivery_stop(input_delivery_t *delivery, input_fault_reason_t reason
 esp_err_t input_delivery_confirm(input_delivery_t *delivery,
                                  orientation_t orientation, int64_t timestamp_us)
 {
+    const orientation_state_t state = {
+        .orientation = orientation, .stable_since_us = timestamp_us,
+    };
+    return input_delivery_confirm_state(delivery, &state, timestamp_us);
+}
+
+esp_err_t input_delivery_confirm_state(input_delivery_t *delivery,
+                                       const orientation_state_t *state,
+                                       int64_t timestamp_us)
+{
     if (delivery == NULL || delivery->pending == NULL ||
-        orientation < ORIENTATION_X_POS || orientation > ORIENTATION_Z_NEG) {
+        state == NULL || state->orientation < ORIENTATION_X_POS ||
+        state->orientation > ORIENTATION_Z_NEG || state->stable_since_us <= 0 ||
+        state->stable_since_us > timestamp_us || state->disrupted_at_us < 0 ||
+        state->disrupted_at_us > timestamp_us) {
         return ESP_ERR_INVALID_ARG;
     }
     if (delivery->stopped) {
@@ -50,11 +63,11 @@ esp_err_t input_delivery_confirm(input_delivery_t *delivery,
     const app_event_t event = {
         .type = APP_EVENT_ORIENTATION_CONFIRMED,
         .timestamp_us = timestamp_us,
-        .data.orientation = orientation,
+        .data.orientation_state = *state,
     };
     if (xQueueSend(delivery->pending, &event, 0) == pdPASS) {
         ESP_LOGI(TAG, "orientation pending: dir=%d t=%lldus",
-                 (int)orientation, (long long)timestamp_us);
+                 (int)state->orientation, (long long)timestamp_us);
         return ESP_OK;
     }
 
@@ -63,7 +76,7 @@ esp_err_t input_delivery_confirm(input_delivery_t *delivery,
                         ESP_ERR_TIMEOUT, timestamp_us);
     ESP_LOGE(TAG, "Pending queue overflow: dir=%d pending=%u t=%lldus; "
                  "reading stopped; fault awaiting delivery.",
-             (int)orientation, (unsigned int)INPUT_PENDING_CAPACITY,
+             (int)state->orientation, (unsigned int)INPUT_PENDING_CAPACITY,
              (long long)timestamp_us);
     return ESP_ERR_TIMEOUT;
 }

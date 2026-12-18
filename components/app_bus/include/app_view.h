@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include <stdbool.h>
 #include "app_types.h"
 
 typedef enum {
@@ -27,4 +28,5 @@ typedef struct {
     uint32_t remaining_seconds;
     int fault_reason;
     app_ble_state_t ble_state;
+    bool screen_off; /* Backlight off and rendering suspended; timer stays live. */
 } app_view_t;

@@ -22,6 +22,9 @@ typedef struct {
 esp_err_t input_delivery_init(input_delivery_t *delivery);
 esp_err_t input_delivery_confirm(input_delivery_t *delivery,
                                  orientation_t orientation, int64_t timestamp_us);
+esp_err_t input_delivery_confirm_state(input_delivery_t *delivery,
+                                       const orientation_state_t *state,
+                                       int64_t timestamp_us);
 void input_delivery_stop(input_delivery_t *delivery, input_fault_reason_t reason,
                          esp_err_t error_code, int64_t timestamp_us);
 /* At most one direction and then one fault per call; never waits for bus space. */

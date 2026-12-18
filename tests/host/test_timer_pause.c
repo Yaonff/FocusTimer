@@ -9,183 +9,176 @@
 
 static bool observe(timer_model_t *timer, orientation_t direction, int64_t time)
 {
-    const orientation_state_t state = {direction, time};
+    const orientation_state_t state = {.orientation = direction, .stable_since_us = time};
     return timer_model_observe(timer, &state, time, time);
 }
 
-static bool pause_resume_preserves_subsecond_time(void)
+static void sample(timer_model_t *timer, orientation_filter_t *filter,
+                   orientation_t direction, int64_t now)
 {
-    timer_model_t timer;
-    timer_model_init(&timer);
-    const orientation_t top = timer_orientation_for_side(0);
-    CHECK(observe(&timer, top, 1000000));
-    CHECK(observe(&timer, TIMER_SCREEN_DOWN_ORIENTATION, 31234567));
-    CHECK(timer.view.state == APP_VIEW_PAUSED && timer.view.selected_side == 0);
-    CHECK(timer.paused_remaining_us == 89765433 && timer.view.remaining_seconds == 90);
-    CHECK(timer.deadline_us == 0);
-    CHECK(!timer_model_tick(&timer, 500000000));
-    CHECK(timer.view.remaining_seconds == 90 && timer.completed_count == 0);
-    CHECK(!observe(&timer, TIMER_SCREEN_DOWN_ORIENTATION, 501000000));
-    CHECK(!observe(&timer, ORIENTATION_UNKNOWN, 502000000));
-    CHECK(observe(&timer, top, 503000000));
-    CHECK(timer.view.state == APP_VIEW_RUNNING && timer.paused_remaining_us == 0);
-    CHECK(timer.deadline_us == 592765433);
-    CHECK(!timer_model_tick(&timer, 592765432));
-    CHECK(timer.view.remaining_seconds == 1);
-    CHECK(timer_model_tick(&timer, 592765433));
-    CHECK(timer.completed_seconds == 120 && timer.completed_count == 1);
-    timer_model_beep_queued(&timer);
-    CHECK(!timer_model_tick(&timer, 999000000));
-    return true;
+    (void)orientation_filter_update(filter, direction, now);
+    const orientation_state_t state = orientation_filter_get_state(filter);
+    if (timer_model_tick(timer, now)) { timer_model_beep_queued(timer); }
+    (void)timer_model_observe(timer, &state, now, now);
 }
 
-static bool paused_other_side_discards_old_session(void)
+static void hold(timer_model_t *timer, orientation_filter_t *filter,
+                 orientation_t direction, int64_t start, int64_t duration)
 {
-    timer_model_t timer;
-    timer_model_init(&timer);
-    CHECK(observe(&timer, timer_orientation_for_side(0), 1000000));
-    CHECK(observe(&timer, TIMER_SCREEN_DOWN_ORIENTATION, 31000000));
-    CHECK(observe(&timer, timer_orientation_for_side(1), 200000000));
-    CHECK(timer.view.state == APP_VIEW_RUNNING && timer.view.selected_side == 1);
-    CHECK(timer.view.remaining_seconds == 600 && timer.deadline_us == 800000000);
-    CHECK(timer.completed_seconds == 0 && timer.completed_count == 0);
-    CHECK(timer_model_tick(&timer, 800000000));
-    CHECK(timer.completed_seconds == 600 && timer.completed_count == 1);
-    return true;
+    for (int64_t t = start; t <= start + duration; t += 10000) {
+        sample(timer, filter, direction, t);
+    }
 }
 
-static bool both_screen_faces_preserve_the_same_pause(void)
+static bool up_pauses_down_resumes_exact_time(void)
 {
     timer_model_t timer;
     timer_model_init(&timer);
     CHECK(observe(&timer, timer_orientation_for_side(0), 1000000));
     CHECK(observe(&timer, TIMER_SCREEN_UP_ORIENTATION, 31234567));
-    const int64_t remaining = timer.paused_remaining_us;
-    CHECK(remaining == 89765433);
-    CHECK(!observe(&timer, TIMER_SCREEN_DOWN_ORIENTATION, 80000000));
-    CHECK(!timer_model_tick(&timer, 200000000));
-    CHECK(timer.view.state == APP_VIEW_PAUSED && timer.paused_remaining_us == remaining);
-    CHECK(!observe(&timer, TIMER_SCREEN_UP_ORIENTATION, 300000000));
-    CHECK(!observe(&timer, ORIENTATION_UNKNOWN, 400000000));
-    CHECK(timer.view.remaining_seconds == 90 && timer.completed_count == 0);
-    CHECK(observe(&timer, timer_orientation_for_side(0), 503000000));
-    CHECK(timer.deadline_us == 592765433);
-    CHECK(timer_model_tick(&timer, timer.deadline_us));
+    CHECK(timer.view.state == APP_VIEW_PAUSED && !timer.view.screen_off);
+    CHECK(timer.paused_remaining_us == 89765433);
+    CHECK(!timer_model_tick(&timer, 80000000));
+    CHECK(observe(&timer, TIMER_SCREEN_DOWN_ORIENTATION, 100000000));
+    CHECK(timer.view.state == APP_VIEW_RUNNING && timer.view.screen_off);
+    CHECK(timer.deadline_us == 189765433);
+    CHECK(!timer_model_tick(&timer, 189765432));
+    CHECK(timer_model_tick(&timer, 189765433));
+    CHECK(timer.view.state == APP_VIEW_COMPLETED && timer.view.screen_off);
     CHECK(timer.completed_count == 1 && timer.completed_seconds == 120);
-    return true;
-}
-
-static bool paused_fault_blocks_resume(void)
-{
-    timer_model_t timer;
-    timer_model_init(&timer);
-    CHECK(observe(&timer, timer_orientation_for_side(0), 1000000));
-    CHECK(observe(&timer, TIMER_SCREEN_UP_ORIENTATION, 31000000));
-    CHECK(!observe(&timer, TIMER_SCREEN_DOWN_ORIENTATION, 60000000));
-    timer_model_fault(&timer, 1, 70000000);
-    CHECK(timer.view.state == APP_VIEW_INPUT_FAULT && timer.view.remaining_seconds == 90);
-    CHECK(!observe(&timer, timer_orientation_for_side(0), 80000000));
-    CHECK(!timer_model_tick(&timer, 999000000));
-    CHECK(timer.completed_count == 0 && timer.completed_seconds == 0);
-    return true;
-}
-
-static bool pause_face_is_not_a_countdown_and_completion_rearms(void)
-{
-    timer_model_t timer;
-    timer_model_init(&timer);
-    CHECK(!observe(&timer, TIMER_SCREEN_DOWN_ORIENTATION, 1000000));
-    CHECK(!observe(&timer, TIMER_SCREEN_UP_ORIENTATION, 1500000));
-    CHECK(timer.view.state == APP_VIEW_WAITING && timer.view.selected_side == -1);
-    CHECK(observe(&timer, timer_orientation_for_side(0), 2000000));
-    CHECK(timer_model_tick(&timer, timer.deadline_us));
     timer_model_beep_queued(&timer);
-    CHECK(!observe(&timer, timer_orientation_for_side(0), 123000000));
-    CHECK(!observe(&timer, ORIENTATION_UNKNOWN, 124000000));
-    CHECK(!observe(&timer, timer_orientation_for_side(0), 125000000));
-    CHECK(timer.view.state == APP_VIEW_COMPLETED);
-    CHECK(!observe(&timer, TIMER_SCREEN_DOWN_ORIENTATION, 126000000));
-    CHECK(observe(&timer, timer_orientation_for_side(0), 127000000));
-    CHECK(timer.view.state == APP_VIEW_RUNNING && timer.view.remaining_seconds == 120);
-    CHECK(timer.completed_count == 1 && timer.completed_seconds == 120);
+    CHECK(!timer_model_tick(&timer, 999000000));
     return true;
 }
 
-static void raw_sample(timer_model_t *timer, orientation_filter_t *filter,
-                       orientation_t direction, int64_t now)
-{
-    int32_t x = 0, y = 0, z = 0;
-    switch (direction) {
-    case ORIENTATION_X_POS: x = 1000; break;
-    case ORIENTATION_X_NEG: x = -1000; break;
-    case ORIENTATION_Y_POS: y = 1000; break;
-    case ORIENTATION_Y_NEG: y = -1000; break;
-    case ORIENTATION_Z_POS: z = 1000; break;
-    case ORIENTATION_Z_NEG: z = -1000; break;
-    default: x = 710; y = 710; break;
-    }
-    orientation_filter_update(filter, orientation_classify_mg(x, y, z), now);
-    const orientation_state_t state = {filter->stable, filter->confirmed_since_us};
-    (void)timer_model_tick(timer, now);
-    (void)timer_model_observe(timer, &state, now, now);
-}
-
-static bool lis3dsh_filter_controls_pause_only_after_confirmation(void)
+static bool downward_flip_through_side_preserves_original_session(void)
 {
     timer_model_t timer;
     orientation_filter_t filter;
     timer_model_init(&timer);
     orientation_filter_reset(&filter);
-    for (int64_t now = 1000000; now <= 1350000; now += 10000) {
-        raw_sample(&timer, &filter, timer_orientation_for_side(0), now);
-    }
-    CHECK(timer.view.state == APP_VIEW_RUNNING);
+    const orientation_t a = timer_orientation_for_side(0);
+    const orientation_t b = timer_orientation_for_side(1);
+    hold(&timer, &filter, a, 1000000, 1000000);
+    CHECK(timer.view.state == APP_VIEW_RUNNING && timer.view.selected_side == 0);
     const int64_t deadline = timer.deadline_us;
-    for (int64_t now = 1360000; now <= 1660000; now += 10000) {
-        raw_sample(&timer, &filter, TIMER_SCREEN_DOWN_ORIENTATION, now);
-    }
-    CHECK(timer.view.state == APP_VIEW_RUNNING && timer.deadline_us == deadline);
-    raw_sample(&timer, &filter, ORIENTATION_UNKNOWN, 1670000);
-    for (int64_t now = 1680000; now <= 2030000; now += 10000) {
-        raw_sample(&timer, &filter, TIMER_SCREEN_DOWN_ORIENTATION, now);
-    }
-    CHECK(timer.view.state == APP_VIEW_PAUSED);
-    const int64_t frozen = timer.paused_remaining_us;
-    for (int64_t now = 2040000; now <= 2390000; now += 10000) {
-        raw_sample(&timer, &filter, TIMER_SCREEN_UP_ORIENTATION, now);
-    }
-    CHECK(filter.stable == TIMER_SCREEN_UP_ORIENTATION);
-    CHECK(timer.view.state == APP_VIEW_PAUSED && timer.paused_remaining_us == frozen);
-    for (int64_t now = 2400000; now <= 2700000; now += 10000) {
-        raw_sample(&timer, &filter, timer_orientation_for_side(0), now);
-    }
-    CHECK(timer.view.state == APP_VIEW_PAUSED && timer.paused_remaining_us == frozen);
-    for (int64_t now = 2710000; now <= 2750000; now += 10000) {
-        raw_sample(&timer, &filter, timer_orientation_for_side(0), now);
-    }
-    CHECK(timer.view.state == APP_VIEW_RUNNING && timer.deadline_us == 2750000 + frozen);
+    hold(&timer, &filter, TIMER_SCREEN_DOWN_ORIENTATION, 2010000, 350000);
+    CHECK(timer.view.screen_off && timer.deadline_us == deadline);
+    hold(&timer, &filter, b, 2370000, 400000);
+    CHECK(timer.view.selected_side == 0 && timer.deadline_us == deadline);
+    hold(&timer, &filter, TIMER_SCREEN_UP_ORIENTATION, 2780000, 350000);
+    CHECK(timer.view.state == APP_VIEW_PAUSED && !timer.view.screen_off);
+    CHECK(timer.view.selected_side == 0 && timer.paused_remaining_us == deadline - 3130000);
+    CHECK(timer.completed_count == 0);
+    hold(&timer, &filter, b, 3140000, 990000);
+    CHECK(timer.view.state == APP_VIEW_PAUSED && timer.view.selected_side == 0);
+    sample(&timer, &filter, b, 4140000);
+    CHECK(timer.view.state == APP_VIEW_RUNNING && timer.view.selected_side == 1);
+    CHECK(timer.deadline_us == 604140000 && timer.completed_count == 0);
+    return true;
+}
+
+static bool done_requires_real_disruption_then_same_face_settling(void)
+{
+    timer_model_t timer;
+    orientation_filter_t filter;
+    timer_model_init(&timer);
+    orientation_filter_reset(&filter);
+    const orientation_t a = timer_orientation_for_side(0);
+    hold(&timer, &filter, a, 1000000, 1000000);
+    const int64_t deadline = timer.deadline_us;
+    hold(&timer, &filter, a, 2010000, deadline + 2000000 - 2010000);
+    CHECK(timer.view.state == APP_VIEW_COMPLETED && timer.completed_count == 1);
+    CHECK(!timer.completion_rearmed);
+    /* A 100ms glitch cannot arm the next round. */
+    hold(&timer, &filter, ORIENTATION_UNKNOWN, deadline + 2010000, 100000);
+    hold(&timer, &filter, a, deadline + 2120000, 1000000);
+    CHECK(timer.view.state == APP_VIEW_COMPLETED && !timer.completion_rearmed);
+    /* A read failure/gap and same-face re-confirmation cannot arm it either. */
+    orientation_filter_invalidate(&filter);
+    hold(&timer, &filter, a, deadline + 4000000, 1000000);
+    CHECK(timer.view.state == APP_VIEW_COMPLETED && !timer.completion_rearmed);
+    /* A real, qualified lift after DONE may rearm the same face. */
+    hold(&timer, &filter, ORIENTATION_UNKNOWN, deadline + 5010000, 200000);
+    CHECK(timer.completion_rearmed && timer.view.state == APP_VIEW_COMPLETED);
+    hold(&timer, &filter, a, deadline + 5220000, 990000);
+    CHECK(timer.view.state == APP_VIEW_COMPLETED);
+    sample(&timer, &filter, a, deadline + 6220000);
+    CHECK(timer.view.state == APP_VIEW_RUNNING && timer.view.selected_side == 0);
+    CHECK(timer.view.remaining_seconds == 120 && timer.completed_count == 1);
+    CHECK(timer.deadline_us == deadline + 126220000);
+    return true;
+}
+
+static bool precompletion_motion_does_not_arm_a_future_restart(void)
+{
+    timer_model_t timer;
+    orientation_filter_t filter;
+    timer_model_init(&timer);
+    orientation_filter_reset(&filter);
+    const orientation_t a = timer_orientation_for_side(0);
+    hold(&timer, &filter, a, 1000000, 1000000);
+    const int64_t deadline = timer.deadline_us;
+    hold(&timer, &filter, a, 2010000, deadline - 110000 - 2010000);
+    hold(&timer, &filter, ORIENTATION_UNKNOWN, deadline - 100000, 300000);
+    CHECK(timer.view.state == APP_VIEW_COMPLETED && !timer.completion_rearmed);
+    hold(&timer, &filter, a, deadline + 210000, 1000000);
+    CHECK(timer.view.state == APP_VIEW_COMPLETED && timer.completed_count == 1);
+    return true;
+}
+
+static bool screen_faces_never_create_or_repeat_a_session(void)
+{
+    timer_model_t timer;
+    timer_model_init(&timer);
+    CHECK(observe(&timer, TIMER_SCREEN_DOWN_ORIENTATION, 1000000));
+    CHECK(timer.view.state == APP_VIEW_WAITING && timer.view.screen_off);
+    CHECK(observe(&timer, TIMER_SCREEN_UP_ORIENTATION, 1500000));
+    CHECK(timer.view.state == APP_VIEW_WAITING && !timer.view.screen_off);
+    CHECK(observe(&timer, timer_orientation_for_side(0), 2000000));
+    CHECK(timer_model_tick(&timer, timer.deadline_us));
+    timer_model_beep_queued(&timer);
+    CHECK(observe(&timer, TIMER_SCREEN_DOWN_ORIENTATION, 123000000));
+    CHECK(timer.view.state == APP_VIEW_COMPLETED && timer.view.screen_off);
+    CHECK(observe(&timer, TIMER_SCREEN_UP_ORIENTATION, 124000000));
+    CHECK(timer.view.state == APP_VIEW_COMPLETED && !timer.view.screen_off);
+    CHECK(observe(&timer, timer_orientation_for_side(0), 125000000));
+    CHECK(timer.view.state == APP_VIEW_RUNNING && timer.completed_count == 1);
+    return true;
+}
+
+static bool faults_wake_the_screen_and_prevent_resume(void)
+{
+    timer_model_t timer;
+    timer_model_init(&timer);
+    CHECK(observe(&timer, timer_orientation_for_side(0), 1000000));
+    CHECK(observe(&timer, TIMER_SCREEN_DOWN_ORIENTATION, 31000000));
+    CHECK(timer.view.screen_off && timer.view.state == APP_VIEW_RUNNING);
+    timer_model_fault(&timer, 1, 40000000);
+    CHECK(timer.view.state == APP_VIEW_INPUT_FAULT && !timer.view.screen_off);
+    CHECK(timer.view.remaining_seconds == 81);
+    CHECK(!observe(&timer, timer_orientation_for_side(0), 50000000));
+    CHECK(!timer_model_tick(&timer, 999000000));
     CHECK(timer.completed_count == 0 && timer.completed_seconds == 0);
     return true;
 }
 
 int main(void)
 {
-    if (!timer_config_is_valid() || !timer_orientation_is_valid(TIMER_SCREEN_UP_ORIENTATION) ||
-        !timer_orientation_is_valid(TIMER_SCREEN_DOWN_ORIENTATION)) {
-        fputs("Invalid pause test configuration\n", stderr);
-        return EXIT_FAILURE;
-    }
+    if (!timer_config_is_valid() ||
+        !timer_orientation_is_valid(TIMER_SCREEN_UP_ORIENTATION) ||
+        !timer_orientation_is_valid(TIMER_SCREEN_DOWN_ORIENTATION)) { return EXIT_FAILURE; }
     const struct { const char *name; bool (*run)(void); } cases[] = {
-        {"exact pause/resume and completed-only statistics", pause_resume_preserves_subsecond_time},
-        {"other countdown face replaces a paused incomplete session", paused_other_side_discards_old_session},
-        {"screen up/down transitions preserve exactly one paused session", both_screen_faces_preserve_the_same_pause},
-        {"paused fault blocks resume and completion", paused_fault_blocks_resume},
-        {"pause startup, completed latch and confirmed rearm", pause_face_is_not_a_countdown_and_completion_rearms},
-        {"LIS3DSH samples -> 350ms filter -> pause/resume", lis3dsh_filter_controls_pause_only_after_confirmation},
+        {"up pauses, down resumes, dark completion counts once", up_pauses_down_resumes_exact_time},
+        {"down -> intermediate side -> up preserves the original task", downward_flip_through_side_preserves_original_session},
+        {"DONE needs real motion after completion and 1s re-settling", done_requires_real_disruption_then_same_face_settling},
+        {"motion already underway at completion cannot rearm", precompletion_motion_does_not_arm_a_future_restart},
+        {"screen faces cannot create or repeat a task", screen_faces_never_create_or_repeat_a_session},
+        {"fault wakes the screen and blocks all resume", faults_wake_the_screen_and_prevent_resume},
     };
-    for (size_t i = 0; i < sizeof(cases)/sizeof(cases[0]); ++i) {
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
         if (!cases[i].run()) { return EXIT_FAILURE; }
-        printf("PASS: pause-up=%s pause-down=%s %s\n",
+        printf("PASS: up=%s down=%s %s\n",
                timer_orientation_name(TIMER_SCREEN_UP_ORIENTATION),
                timer_orientation_name(TIMER_SCREEN_DOWN_ORIENTATION), cases[i].name);
     }

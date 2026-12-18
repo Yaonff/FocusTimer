@@ -103,6 +103,14 @@ Build-AndRun -Name 'timer_ui_tests' -Includes @(
     (Join-Path $projectRoot 'components\display_service\timer_ui.c')
 ) -RunArguments @($OutputDirectory)
 
+Build-AndRun -Name 'display_renderer_tests' -Includes @(
+    (Join-Path $projectRoot 'components\display_service'),
+    (Join-Path $projectRoot 'components\lcd_panel\include')
+) -Sources @(
+    (Join-Path $PSScriptRoot 'test_display_renderer.c'),
+    (Join-Path $projectRoot 'components\display_service\display_renderer.c')
+)
+
 Build-AndRun -Name 'ble_protocol_tests' -Includes @(
     (Join-Path $projectRoot 'components\ble_service'),
     (Join-Path $projectRoot 'components\focus_stats\include')
@@ -125,6 +133,35 @@ foreach ($scenario in @('restore', 'migration', 'retry', 'corrupt')) {
     if ($LASTEXITCODE -ne 0) { throw "focus_stats_tests $scenario failed." }
 }
 
+# Use the tracked board configuration rather than a second hand-maintained pin map.
+$boardConfigHeader = Join-Path $OutputDirectory 'sdkconfig.h'
+$boardDefines = Get-Content -LiteralPath (Join-Path $projectRoot 'sdkconfig') | ForEach-Object {
+    if ($_ -match '^(CONFIG_[A-Z0-9_]+)=(.+)$') {
+        $value = if ($Matches[2] -eq 'y') { '1' } else { $Matches[2] }
+        '#define ' + $Matches[1] + ' ' + $value
+    }
+}
+[IO.File]::WriteAllLines($boardConfigHeader, [string[]]$boardDefines, [Text.UTF8Encoding]::new($false))
+$hardwareIncludes = @(
+    $OutputDirectory,
+    (Join-Path $PSScriptRoot 'hardware_stubs'),
+    (Join-Path $projectRoot 'components\board\include'),
+    (Join-Path $projectRoot 'components\lcd_panel\include')
+)
+Build-AndRun -Name 'board_tests' -Includes $hardwareIncludes -Sources @(
+    (Join-Path $PSScriptRoot 'test_board.c'),
+    (Join-Path $projectRoot 'components\board\board_current.c')
+)
+Build-AndRun -Name 'lcd_power_tests' -Includes $hardwareIncludes -Sources @(
+    (Join-Path $PSScriptRoot 'test_lcd_power.c'),
+    (Join-Path $projectRoot 'components\board\board_current.c'),
+    (Join-Path $projectRoot 'components\lcd_panel\lcd_panel.c')
+) -RunArguments @('ok')
+foreach ($scenario in @('spi-fail', 'pwm-fail', 'power-fail')) {
+    & (Join-Path $OutputDirectory 'lcd_power_tests.exe') $scenario
+    if ($LASTEXITCODE -ne 0) { throw "lcd_power_tests $scenario failed." }
+}
+
 $chainIncludes = @(
     (Join-Path $projectRoot 'components\app_core\include'),
     (Join-Path $projectRoot 'components\ble_service\include'),
@@ -144,7 +181,8 @@ $chainSources = @(
     (Join-Path $projectRoot 'components\focus_stats\focus_record.c'),
     (Join-Path $projectRoot 'components\ble_service\focus_protocol.c')
 )
-Build-AndRun -Name 'chain_tests' -Includes $chainIncludes -Sources $chainSources
+Build-AndRun -Name 'chain_tests' -Includes $chainIncludes -Sources $chainSources `
+    -Defines @('HOST_CAPTURE_LOGS')
 Build-AndRun -Name 'unbound_chain_tests' -Includes $chainIncludes -Sources $chainSources `
-    -Defines @('TIMER_SCREEN_UP_ORIENTATION=ORIENTATION_UNKNOWN',
+    -Defines @('HOST_CAPTURE_LOGS', 'TIMER_SCREEN_UP_ORIENTATION=ORIENTATION_UNKNOWN',
                'TIMER_SCREEN_DOWN_ORIENTATION=ORIENTATION_UNKNOWN')

@@ -22,7 +22,8 @@
 #endif
 
 /* Provisional screen faces for the current X/Y countdown mapping.
- * Both faces pause; the physical up/down labels still require calibration.
+ * Up pauses; down keeps the active session running with its display off.
+ * The physical up/down labels still require calibration.
  * UNKNOWN disables that individual binding. Neither may be a countdown face. */
 #ifndef TIMER_SCREEN_UP_ORIENTATION
 #define TIMER_SCREEN_UP_ORIENTATION ORIENTATION_Z_POS
@@ -48,6 +49,7 @@ typedef enum {
     TIMER_FACE_MOTION = 0,
     TIMER_FACE_COUNTDOWN,
     TIMER_FACE_PAUSE,
+    TIMER_FACE_SCREEN_OFF,
     TIMER_FACE_IDLE,
 } timer_face_role_t;
 
@@ -85,8 +87,8 @@ static inline int timer_side_from_orientation(orientation_t orientation)
 static inline timer_face_role_t timer_role_from_orientation(orientation_t orientation)
 {
     if (!timer_orientation_is_valid(orientation)) { return TIMER_FACE_MOTION; }
-    if (orientation == TIMER_SCREEN_UP_ORIENTATION ||
-        orientation == TIMER_SCREEN_DOWN_ORIENTATION) { return TIMER_FACE_PAUSE; }
+    if (orientation == TIMER_SCREEN_UP_ORIENTATION) { return TIMER_FACE_PAUSE; }
+    if (orientation == TIMER_SCREEN_DOWN_ORIENTATION) { return TIMER_FACE_SCREEN_OFF; }
     return timer_side_from_orientation(orientation) >= 0 ? TIMER_FACE_COUNTDOWN : TIMER_FACE_IDLE;
 }
 
@@ -109,6 +111,7 @@ static inline const char *timer_role_name(timer_face_role_t role)
     switch (role) {
     case TIMER_FACE_COUNTDOWN: return "COUNTDOWN";
     case TIMER_FACE_PAUSE: return "PAUSE";
+    case TIMER_FACE_SCREEN_OFF: return "SCREEN_OFF";
     case TIMER_FACE_IDLE: return "IDLE";
     default: return "MOTION";
     }

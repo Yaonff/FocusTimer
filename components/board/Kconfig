@@ -1,19 +1,19 @@
-menu "Focus timer board"
+menu "Focus timer board (ESP32-S3-DEV-KIT-N8R8-M / PCB 2026-12-16)"
 
     config FOCUS_TIMER_ACCEL_SDA_GPIO
         int "Accelerometer I2C SDA GPIO"
         range -1 48
-        default -1
+        default 5
 
     config FOCUS_TIMER_ACCEL_SCL_GPIO
         int "Accelerometer I2C SCL GPIO"
         range -1 48
-        default -1
+        default 4
 
     config FOCUS_TIMER_ACCEL_INT1_GPIO
         int "Accelerometer INT1 GPIO"
         range -1 48
-        default -1
+        default 6
 
     config FOCUS_TIMER_LCD_CS_GPIO
         int "ST7796 CS GPIO"
@@ -45,13 +45,75 @@ menu "Focus timer board"
         range 1000000 15000000
         default 10000000
 
+    config FOCUS_TIMER_LCD_POWER_EN_GPIO
+        int "LCD 3V3 load switch ON GPIO (active high)"
+        range 0 48
+        default 8
+
+    config FOCUS_TIMER_LCD_BACKLIGHT_GPIO
+        int "LCD backlight boost EN/PWM GPIO (active high)"
+        range 0 48
+        default 9
+
+    config FOCUS_TIMER_LCD_BACKLIGHT_PWM_HZ
+        int "Backlight PWM frequency (Hz)"
+        range 20000 39000
+        default 25000
+        help
+            SY7200AABC requires at least 20kHz on EN/PWM. The upper bound
+            keeps 10-bit LEDC duty resolution within the 40MHz XTAL clock.
+
+    config FOCUS_TIMER_LCD_BACKLIGHT_PERCENT
+        int "Backlight brightness after first rendered frame (percent)"
+        range 0 100
+        default 30
+
     config FOCUS_TIMER_LCD_SWAP_RED_BLUE
         bool "Swap red and blue for the validated ST7796 panel"
         default y
 
     config FOCUS_TIMER_BUZZER_GPIO
-        int "MH-FMD active-low buzzer GPIO"
+        int "3V3 active-low buzzer module GPIO"
         range 0 48
-        default 7
+        default 15
+
+    config FOCUS_TIMER_MODE_KEY_GPIO
+        int "Reserved KEY_MODE_N input GPIO"
+        range 0 48
+        default 2
+
+    config FOCUS_TIMER_CHARGE_ACTIVE_GPIO
+        int "Reserved CHG_N input GPIO"
+        range 0 48
+        default 17
+
+    config FOCUS_TIMER_CHARGE_DONE_GPIO
+        int "Reserved CHG_DONE_N input GPIO"
+        range 0 48
+        default 18
+
+    config FOCUS_TIMER_BATTERY_ADC_GPIO
+        int "Reserved BAT_ADC GPIO (ADC1_CH0 on this PCB)"
+        range 0 48
+        default 1
+
+    config FOCUS_TIMER_TOUCH_INT_GPIO
+        int "Reserved TOUCH_INT_N input GPIO (-1 to leave unassigned)"
+        range -1 48
+        default 38
+        help
+            The schematic connects this signal to GPIO38, which also drives the
+            dev kit RGB LED data input. Never enable an RGB output on this net.
+            The SC09B driver is not enabled by this pin reservation.
+
+    config FOCUS_TIMER_DEBUG_TX_GPIO
+        int "Reserved H6 DBG_TX GPIO (not UART0 console)"
+        range 0 48
+        default 47
+
+    config FOCUS_TIMER_DEBUG_RX_GPIO
+        int "Reserved H6 DBG_RX GPIO (not UART0 console)"
+        range 0 48
+        default 48
 
 endmenu

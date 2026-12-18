@@ -19,7 +19,7 @@ static void buzzer_task(void *arg)
         uint8_t command;
         if (xQueueReceive(s_commands, &command, portMAX_DELAY) == pdTRUE) {
             ESP_ERROR_CHECK(gpio_set_level(gpio, 0));
-            ESP_LOGI("BUZZER", "MH-FMD on: GPIO%d LOW, 150ms", (int)gpio);
+            ESP_LOGI("BUZZER", "active buzzer on: GPIO%d LOW, 150ms", (int)gpio);
             TickType_t ticks = pdMS_TO_TICKS(150);
             vTaskDelay(ticks != 0 ? ticks : 1);
             ESP_ERROR_CHECK(gpio_set_level(gpio, 1));

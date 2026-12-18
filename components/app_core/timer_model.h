@@ -11,13 +11,16 @@ typedef struct {
     int64_t paused_remaining_us;
     int64_t last_observation_us;
     int64_t last_confirmation_us;
+    int64_t completed_at_us;
     orientation_t last_orientation;
+    orientation_t completed_orientation;
     uint32_t session_seconds;
     /* Monotonic totals for this boot, independent of alarm queue retries. */
     uint64_t completed_seconds;
     uint32_t completed_count;
     bool beep_queued;
     bool faulted;
+    bool completion_rearmed;
 } timer_model_t;
 
 void timer_model_init(timer_model_t *timer);

@@ -48,12 +48,10 @@ static void report_orientation_state(const orientation_filter_t *filter,
                                      int64_t now_us, orientation_state_t *last_attempt,
                                      int64_t *last_attempt_us)
 {
-    const orientation_state_t state = {
-        .orientation = filter->stable,
-        .stable_since_us = filter->confirmed_since_us,
-    };
+    const orientation_state_t state = orientation_filter_get_state(filter);
     const bool changed = state.orientation != last_attempt->orientation ||
-                         state.stable_since_us != last_attempt->stable_since_us;
+                         state.stable_since_us != last_attempt->stable_since_us ||
+                         state.disrupted_at_us != last_attempt->disrupted_at_us;
     if (delivery->stopped || uxQueueMessagesWaiting(delivery->pending) != 0 ||
         (!changed && now_us - *last_attempt_us < ORIENTATION_STATE_PERIOD_US)) {
         return;
@@ -150,7 +148,7 @@ static void sensor_task(void *arg)
         const bool must_stop = input_health_check(&health, err, now_us, &fault);
         if (err != ESP_OK && err != ESP_ERR_NOT_FINISHED) {
             /* Interrupt the pending candidate; retain the confirmed face. */
-            orientation_filter_update(&filter, ORIENTATION_UNKNOWN, now_us);
+            orientation_filter_invalidate(&filter);
             ESP_LOGW("SENSOR", "I2C error %u/%u: %s",
                      health.consecutive_errors,
                      (unsigned int)INPUT_MAX_READ_ERRORS, esp_err_to_name(err));
@@ -165,10 +163,8 @@ static void sensor_task(void *arg)
         }
         if (err == ESP_ERR_NOT_FINISHED) {
             orientation_filter_check_timeout(&filter, now_us);
-            if (filter.stable == ORIENTATION_UNKNOWN) {
-                report_orientation_state(&filter, &delivery, now_us,
-                                         &last_state_attempt, &last_state_attempt_us);
-            }
+            report_orientation_state(&filter, &delivery, now_us,
+                                     &last_state_attempt, &last_state_attempt_us);
             continue;
         }
         if (err != ESP_OK) {
@@ -184,9 +180,10 @@ static void sensor_task(void *arg)
         const int32_t z_mg = (int32_t)sample.z * 6 / 100;
         const orientation_t instant =
             orientation_classify_mg(x_mg, y_mg, z_mg);
-        if (orientation_filter_update(&filter, instant, now_us)) {
+        if (orientation_filter_update_mg(&filter, x_mg, y_mg, z_mg, now_us)) {
+            const orientation_state_t confirmed = orientation_filter_get_state(&filter);
             const esp_err_t send_err =
-                input_delivery_confirm(&delivery, filter.stable, now_us);
+                input_delivery_confirm_state(&delivery, &confirmed, now_us);
             if (send_err == ESP_ERR_TIMEOUT) {
                 /* The helper has already latched the overflow fault. */
                 stop_sensor_interrupt();
@@ -205,9 +202,9 @@ static void sensor_task(void *arg)
                      (int)sample.x, (int)sample.y, (int)sample.z,
                      (unsigned long)notify_total, (unsigned long)timeout_total,
                      (unsigned long)sample_total);
-            ESP_LOGI("ORIENT", "instant=%s(%d) stable=%s(%d) mg=(%ld,%ld,%ld)",
+            ESP_LOGI("ORIENT", "instant=%s(%d) stable=%s(%d) settled=%d mg=(%ld,%ld,%ld)",
                      timer_orientation_name(instant), (int)instant,
-                     timer_orientation_name(filter.stable), (int)filter.stable,
+                     timer_orientation_name(filter.stable), (int)filter.stable, filter.live_valid,
                      (long)x_mg, (long)y_mg, (long)z_mg);
             last_log = now;
         }
