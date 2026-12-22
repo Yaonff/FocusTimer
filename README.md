@@ -1,51 +1,68 @@
-# 翻面计时器学习工程
+# FocusTimer · 翻面专注计时器
 
-GitHub 仓库：[Yaonff/FocusTimer](https://github.com/Yaonff/FocusTimer)。仓库根目录就是本 ESP-IDF 工程，可克隆后直接在根目录构建。源码、文档、测试及 `dist/ble_20261214/` 交付文件一并保存，`build/` 和本机编辑器配置由 `.gitignore` 排除。
+ESP-IDF 工程，仓库根目录就是 `Timer_learning`。当前硬件为第二版 PCB（`SCH_Schematic1_2026-12-20.pdf`）、Waveshare **ESP32-S3-DEV-KIT-N8R8-M**，8MB Flash / 8MB Octal PSRAM；三轴使用 **SC7A20H**。
 
-当前硬件（2026-12-16）：**Waveshare ESP32-S3-DEV-KIT-N8R8-M**，模组 ESP32-S3-WROOM-1-N8R8，8MB Quad Flash + 8MB Octal PSRAM，目标仍为 `esp32s3`。PCB 连线、修改原因及原理图差异见 [硬件适配修改日志](docs/硬件适配修改日志_2026-12-16.md)。
+## 文档入口
 
-当前版本采用计时面静止约 1 秒自动开始：运行中晃动不打断；稳定换到另一计时面放弃未完成任务并启动新预设；只保存自然完成的完整记录。屏幕朝上约 350ms 后暂停，朝下约 350ms 后熄屏并继续原任务。完成后保持 DONE，不自动循环；需要完成后明确离面/运动约 200ms，再在计时面静止 1 秒，才开启下一轮。
-
-| 信号 | 当前 GPIO / 配置 |
+| 文档 | 内容 |
 | --- | --- |
-| 共享 I²C SDA / SCL | **5 / 4**（与旧接线相反） |
-| LIS3DSH INT1 / I²C 地址 | 6 / 0x1E；用户已确认继续使用 LIS3DSH |
-| LCD CS / MOSI / SCLK / DC / RST | 10 / 11 / 12 / 13 / 14，SPI 10MHz |
-| LCD 电源 / 背光 EN/PWM | **8 / 9**，均高有效；SY7200AABC 使用 25kHz，初始亮度 30% |
-| 有源蜂鸣器 | **15，低有效** |
-| 模式键 / 充电中 / 充满 / 电池 ADC | 2 / 17 / 18 / 1，已登记资源，尚未接入业务 |
-| SC09B INT / I²C 地址 | 38 / 0x40；按连线登记，未启用触摸驱动，禁止驱动板载 RGB |
+| [核心模块与配置.md](docs/核心模块与配置.md) | 模块、全部 GPIO、SC7A20H 寄存器、六面映射、预设、阈值、BLE 格式及人工调整方法 |
+| [软件架构与设计思路.md](docs/软件架构与设计思路.md) | 启动顺序、任务/队列、完整流程、倒计时规则、屏幕低功耗、NVS/BLE 和串口日志 |
+| [待开发功能与潜在问题.md](docs/待开发功能与潜在问题.md) | 模式键、触摸与编辑计划、硬件待验、已知实现边界及下一次联调顺序 |
+| [硬件适配修改日志_2026-12-21.md](docs/硬件适配修改日志_2026-12-21.md) | 第二版 PCB 改动及 2026-12-22 最终软件复核、清理记录 |
 
-GPIO35～37 留给 PSRAM；GPIO19/20 留给 USB；GPIO43/44 保留 UART0 日志。请使用新固件及新接线，旧 `dist/ble_20261214/` 是历史归档。
+旧 LIS3DSH 阶段说明、旧双屏面暂停说明、旧计划及重复联调文档已合并清理；需要追溯时查看 Git 历史。
 
-**六方向、重新启动条件与人工调整方法见 [软件面与翻面计时](docs/face_mapping_and_pause.md)。** 当前四个 X/Y 面计时，Z+ 暂定为朝上暂停，Z− 暂定为朝下熄屏运行；实际安装方向仍待校准。软件 BOTTOM 与物理屏幕朝下是两个概念。
+## 当前行为
 
-详细说明见 [翻面计时整合与判断逻辑](docs/flip_timer_integration.md)，其中包含判断阈值、模块职责、UI 布局和上板验收步骤。
+- 四个计时面静止 **1 秒**自动开始，预设为上 Y+=2、右 X+=10、下 Y−=15、左 X−=20 分钟。
+- 运行中晃动或短暂经过其他面保留原任务；另一计时面放稳 1 秒后放弃旧未完成任务，从新预设开始。
+- 屏幕朝上（暂定 Z+）静止 **350ms** 后暂停，保留剩余时间；朝下（暂定 Z−）熄背光、停止 UI 刷新，原任务继续，原先暂停则恢复。
+- 仅自然完成才累计完整时长和次数并短鸣一次。DONE 不循环；完成后有效运动约 **200ms**，再在计时面放稳 1 秒才开启下一轮。
+- NVS 异步保存累计值，BLE 同步到 FocusTimerSync 0.3；手机未连接时继续本地运行。
 
-本次新增部分见 [BLE 集成、协议与联调说明](docs/ble_integration.md)，包含统计口径、掉电恢复、手机验收步骤和验证边界。
+屏幕真实法向尚未上板校准。模式切换、触摸加减、运行时预设编辑、电量测量和充电状态业务尚未接入。
 
-- 输入：LIS3DSH → 六方向与静止检查 → 侧面 1 秒 / 屏面 350ms 确认及运动标记 → 事件总线。
-- 业务：app_core/timer_model.c 维护选中侧面、唯一截止时间和完成提醒锁。
-- 显示：display_service/timer_ui.c 绘制四边预设、计时数字、状态及旋转图标；lcd_panel 独占 SPI。
-- 输出：完成时请求 buzzer_service，通过 GPIO15 低电平触发 3.3V 有源蜂鸣器约 150ms。
-- 统计：focus_stats 异步保存累计值；断开手机仍可计时和累计，重新连接后补同步。
-- 蓝牙：ble_service 保留原 UUID 和 24 字节协议，使用实际累计值；蓝牙图标显示真实连接/同步状态。
+## 关键接线
 
-预设对应关系：上 Y+ = 2 分钟、右 X+ = 10 分钟、下 Y− = 15 分钟、左 X− = 20 分钟。映射暂沿用参考工程，安装方向变化时在 components/app_bus/include/timer_config.h 调整。
+| 用途 | GPIO / 参数 |
+| --- | --- |
+| SC7A20H SDA / SCL / INT1 | **5 / 4 / 6**；地址 **0x19**，WHO_AM_I=0x11、VERSION=0x28 |
+| SC09B 触摸 INT | **7**；地址 0x40，目前仅资源预留 |
+| LCD CS / MOSI / SCLK / DC / RST | **10 / 11 / 12 / 13 / 14**，SPI 10MHz |
+| LCD 电源 / 背光 | **8 / 9**；高有效，背光 PWM 25kHz、默认 30% |
+| 蜂鸣 BUZZ_EN | **15**；空闲 LOW、HIGH 约 150ms、恢复 LOW，AO3400A 控制 5V 有源蜂鸣器 |
+| EXT1 / EXT2 / EXT3 / EXT4 | **16 / 21 / 39 / 40**，仅资源登记 |
 
-在已配置的 ESP-IDF 6.1.1 终端执行：
+GPIO38 留给板载 RGB；USB、UART0、Flash/PSRAM 相关资源保持预留。完整引脚表见配置文档。
+
+## 构建与软件检查
+
+在已配置 **ESP-IDF 6.1.1** 的终端执行：
 
 ```powershell
 idf.py build
 idf.py -p COMx flash monitor
 ```
 
-将 COMx 换成 Windows 设备管理器中 CH343 的实际串口号。底板充电 USB 不提供下载功能，下载和日志使用开发板 USB。朝下关闭背光并停止 UI 刷新，LCD 逻辑供电保持开启；唤醒先完整重绘，再启动背光，计时、记录与 BLE 持续工作。
+将 COMx 换成开发板 CH343 的实际串口号，日志 115200；底板充电 USB 不用于下载。正常固件在 `menuconfig → SC7A20H input service` 选择 `Normal operation`。
 
-本次只做软件验证，没有连接硬件或烧录。当前固件位于 `build/pose-rearm-clang/Timer_learning.bin`，使用隔离配置 `build/pose-rearm-clang/sdkconfig`；日志在 `build/pose-rearm-check/`。正常在 ESP-IDF 终端使用根目录 `sdkconfig` 构建即可。不要混用旧 build 目录的 bootloader、分区表与应用。
+主机回归不连接硬件，可在 Visual Studio 开发者 PowerShell 运行：
 
-模式按键、触摸加减和运行时预设编辑入口尚未接入。已确认的编辑规则（进入编辑放弃未完成任务，退出后用新预设重新开始）记在软件面文档，留待这些入口接入。
+```powershell
+.\tests\host\run_tests.ps1 -Compiler cl
+# 或在已有 GCC 的终端运行：
+.\tests\host\run_tests.ps1
+```
 
-主机回归入口：tests/host/run_tests.ps1。默认使用 GCC；也支持在 Visual Studio 开发者终端通过 -Compiler cl 使用 MSVC。测试不连接硬件。
+2026-12-22 最后一次检查：主机 **95 条 PASS**，GCC/Picolibc 配置下 **20 个项目 C 源文件类型/API 检查通过**；隔离目录下 **ESP-Clang 21.1.3 / Newlib 完整构建通过**。本机 GCC 运行受宿主环境限制，未完成 GCC 固件链接验证；没有上板或手机实测。
 
-此前 docs 中的“连续保持 5 秒”示例、手动＋启动方案及旧的平放保持规则属于历史阶段；当前行为以本说明及 face_mapping_and_pause.md 为准。`dist/ble_20261214/` 为 12 月 14 日的历史交付，当前源码重新构建后的产物位于相应 build 目录。
+当前验证固件在 `build/final-review-clang/Timer_learning.bin`，日志及汇总在 `build/final-review-check/`。这些本机构建目录不提交 Git；克隆后请重新构建，使用同一目录内配套的 bootloader、分区表和应用。
+
+## 工作区范围
+
+`components/` 为实现，`main/` 为启动入口，`tests/` 为软件回归和目标检查，`docs/` 为当前维护文档。`build/`、本机编辑器设置和缓存由 `.gitignore` 排除。
+
+`components/lis3dsh/` 仅保留历史源码，当前工程不编译它。`dist/ble_20261214/` 保留早期交付的二进制、日志及校验清单，其中 **旧固件不适用于第二版 PCB**；`mobile/FocusTimerSync-v0.3-debug.apk` 是当前协议对应的手机端。该目录的旧 Markdown 已删除，校验清单同步移除对应条目，其他历史产物不变。
+
+仓库：[Yaonff/FocusTimer](https://github.com/Yaonff/FocusTimer)。

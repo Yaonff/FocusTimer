@@ -1,4 +1,4 @@
-menu "LIS3DSH input service"
+menu "SC7A20H input service"
 
     choice INPUT_TEST_MODE
         prompt "Input diagnostic mode (rebuild and flash after changing)"

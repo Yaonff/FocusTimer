@@ -6,7 +6,8 @@
 static const board_config_t s_board={
     .name = "ESP32-S3-DEV-KIT-N8R8-M",
     .module = "ESP32-S3-WROOM-1-N8R8",
-    .accelerometer_model = "LIS3DSH",
+    .accelerometer_model = "SC7A20H",
+    .accelerometer_i2c_address = BOARD_ACCEL_I2C_ADDRESS,
     .accelerometer_sda_gpio = CONFIG_FOCUS_TIMER_ACCEL_SDA_GPIO,
     .accelerometer_scl_gpio = CONFIG_FOCUS_TIMER_ACCEL_SCL_GPIO,
     .accelerometer_int1_gpio = CONFIG_FOCUS_TIMER_ACCEL_INT1_GPIO,
@@ -33,6 +34,10 @@ static const board_config_t s_board={
     .touch_int_gpio = CONFIG_FOCUS_TIMER_TOUCH_INT_GPIO,
     .debug_tx_gpio = CONFIG_FOCUS_TIMER_DEBUG_TX_GPIO,
     .debug_rx_gpio = CONFIG_FOCUS_TIMER_DEBUG_RX_GPIO,
+    .extension_gpio = {
+        CONFIG_FOCUS_TIMER_EXT1_GPIO, CONFIG_FOCUS_TIMER_EXT2_GPIO,
+        CONFIG_FOCUS_TIMER_EXT3_GPIO, CONFIG_FOCUS_TIMER_EXT4_GPIO,
+    },
 };
 const board_config_t *board_get_config(void)
 {
@@ -44,7 +49,7 @@ static bool pin_is_available(int pin, bool output)
     /* Module memory, native USB, UART0 console and boot straps stay reserved. */
     if (pin == 0 || pin == 3 || pin == 19 || pin == 20 ||
         (pin >= 22 && pin <= 37) || pin == 43 || pin == 44 ||
-        pin == 45 || pin == 46 || (output && pin == 38)) {
+        pin == 45 || pin == 46 || pin == 38) {
         return false;
     }
     return output ? GPIO_IS_VALID_OUTPUT_GPIO(pin) : GPIO_IS_VALID_GPIO(pin);
@@ -72,6 +77,10 @@ bool board_config_pins_are_valid(const board_config_t *config)
         {config->touch_int_gpio, false, true},
         {config->debug_tx_gpio, true, false},
         {config->debug_rx_gpio, false, false},
+        {config->extension_gpio[0], true, true},
+        {config->extension_gpio[1], true, true},
+        {config->extension_gpio[2], true, true},
+        {config->extension_gpio[3], true, true},
     };
     for (size_t i = 0; i < sizeof(pins) / sizeof(pins[0]); ++i) {
         if (pins[i].optional && pins[i].pin == -1) { continue; }
@@ -81,7 +90,8 @@ bool board_config_pins_are_valid(const board_config_t *config)
         }
     }
     /* BAT_ADC is wired to ADC1_CH0; moving it needs an ADC channel change too. */
-    return config->battery_adc_gpio == 1 &&
+    return config->accelerometer_i2c_address == BOARD_ACCEL_I2C_ADDRESS &&
+           config->battery_adc_gpio == 1 &&
            config->lcd_backlight_pwm_hz >= 20000 &&
            config->lcd_backlight_pwm_hz <= 39000 &&
            config->lcd_backlight_percent >= 0 && config->lcd_backlight_percent <= 100;

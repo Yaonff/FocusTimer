@@ -8,6 +8,8 @@ int main(void)
 {
     const board_config_t *board = board_get_config();
     CHECK(strcmp(board->name, "ESP32-S3-DEV-KIT-N8R8-M") == 0);
+    CHECK(strcmp(board->accelerometer_model, "SC7A20H") == 0);
+    CHECK(board->accelerometer_i2c_address == 0x19);
     CHECK(board_pins_are_valid());
     CHECK(board->accelerometer_sda_gpio == 5 && board->accelerometer_scl_gpio == 4);
     CHECK(board->accelerometer_int1_gpio == 6 && board->buzzer_gpio == 15);
@@ -15,7 +17,10 @@ int main(void)
     CHECK(board->battery_adc_gpio == 1 && board->mode_key_gpio == 2);
     CHECK(board->charge_active_gpio == 17 && board->charge_done_gpio == 18);
     CHECK(board->debug_tx_gpio == 47 && board->debug_rx_gpio == 48);
-    puts("PASS N8R8 PCB profile and I2C pin order");
+    CHECK(board->touch_int_gpio == 7);
+    CHECK(board->extension_gpio[0] == 16 && board->extension_gpio[1] == 21);
+    CHECK(board->extension_gpio[2] == 39 && board->extension_gpio[3] == 40);
+    puts("PASS N8R8 PCB v2 profile, SC7A20H address, touch and expansion pins");
     const int reserved[] = {-1, 0, 3, 19, 20, 26, 33, 34, 35, 36, 37, 38, 43, 44, 45, 46, 49};
     for (size_t i = 0; i < sizeof(reserved) / sizeof(reserved[0]); ++i) {
         board_config_t edited = *board;
@@ -33,12 +38,18 @@ int main(void)
     puts("PASS collisions include reserved future peripheral inputs");
     edited = *board;
     edited.touch_int_gpio = 38;
-    CHECK(board_config_pins_are_valid(&edited));
+    CHECK(!board_config_pins_are_valid(&edited));
     edited.touch_int_gpio = -1;
     CHECK(board_config_pins_are_valid(&edited));
     edited.touch_int_gpio = 36;
     CHECK(!board_config_pins_are_valid(&edited));
-    puts("PASS touch interrupt is input-only and may remain unassigned");
+    edited = *board;
+    edited.buzzer_gpio = 16;
+    CHECK(!board_config_pins_are_valid(&edited));
+    edited = *board;
+    edited.extension_gpio[0] = -1;
+    CHECK(board_config_pins_are_valid(&edited));
+    puts("PASS stale GPIO38 touch setting rejected; expansion resources checked for collisions");
     edited = *board;
     edited.lcd_backlight_percent = 101;
     CHECK(!board_config_pins_are_valid(&edited));

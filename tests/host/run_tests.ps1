@@ -152,6 +152,28 @@ Build-AndRun -Name 'board_tests' -Includes $hardwareIncludes -Sources @(
     (Join-Path $PSScriptRoot 'test_board.c'),
     (Join-Path $projectRoot 'components\board\board_current.c')
 )
+Build-AndRun -Name 'sc7a20h_tests' -Includes ($hardwareIncludes + @(
+    (Join-Path $projectRoot 'components\sc7a20h\include'),
+    (Join-Path $projectRoot 'components\app_core'),
+    (Join-Path $projectRoot 'components\input_service\include')
+)) -Sources @(
+    (Join-Path $PSScriptRoot 'test_sc7a20h.c'),
+    (Join-Path $projectRoot 'components\sc7a20h\sc7a20h.c'),
+    (Join-Path $projectRoot 'components\app_core\timer_model.c'),
+    (Join-Path $projectRoot 'components\input_service\orientation.c')
+)
+Build-AndRun -Name 'buzzer_tests' -Includes ($hardwareIncludes + @(
+    (Join-Path $projectRoot 'components\buzzer_service\include')
+)) -Sources @(
+    (Join-Path $PSScriptRoot 'test_buzzer.c'),
+    (Join-Path $PSScriptRoot 'host_queue.c'),
+    (Join-Path $projectRoot 'components\board\board_current.c'),
+    (Join-Path $projectRoot 'components\buzzer_service\buzzer_service.c')
+) -RunArguments @('ok')
+foreach ($scenario in @('queue-fail', 'task-fail')) {
+    & (Join-Path $OutputDirectory 'buzzer_tests.exe') $scenario
+    if ($LASTEXITCODE -ne 0) { throw "buzzer_tests $scenario failed." }
+}
 Build-AndRun -Name 'lcd_power_tests' -Includes $hardwareIncludes -Sources @(
     (Join-Path $PSScriptRoot 'test_lcd_power.c'),
     (Join-Path $projectRoot 'components\board\board_current.c'),

@@ -1,0 +1,82 @@
+{
+  "date": "2026-12-22",
+  "branch": "feature/flip-timer-dual-pause",
+  "baseline_head": "fa53312df4613f4f4061deea3408cdfceba65239",
+  "host_pass_lines": 95,
+  "target_gcc_configuration_source_checks": 20,
+  "full_build": "ESP-IDF 6.1.1 / ESP-Clang 21.1.3 / Newlib",
+  "root_configuration": "GCC / Picolibc; no GCC firmware link performed",
+  "application": "build\\final-review-clang\\Timer_learning.bin",
+  "application_bytes": 731760,
+  "application_sha256": "cd445c3ebc35b92ad5c7c43e3e8bcc1943e5ea2497fb6bd338337262147e17a3",
+  "app_partition_bytes": 1048576,
+  "app_partition_free_bytes": 316816,
+  "partition_table_sha256": "7f00b6c042a89b15b0cac534f82ed988caf29278ff5700b0c511eb1b5bb7c820",
+  "partition_table_unchanged": true,
+  "baseline_policy_files_unchanged": [
+    "components/input_service/orientation.c",
+    "components/input_service/include/orientation.h",
+    "components/app_core/timer_model.c",
+    "components/app_core/timer_model.h",
+    "components/app_core/app_core.c",
+    "components/app_bus/include/timer_config.h",
+    "components/display_service/display_renderer.c",
+    "components/display_service/display_renderer.h",
+    "components/focus_stats/focus_stats.c",
+    "components/focus_stats/focus_record.c",
+    "components/ble_service/ble_service.c",
+    "components/ble_service/focus_protocol.c"
+  ],
+  "root_config_value_changes_since_start": {
+    "CONFIG_FOCUS_TIMER_EXT1_GPIO": {
+      "before": null,
+      "after": "16"
+    },
+    "CONFIG_FOCUS_TIMER_EXT2_GPIO": {
+      "before": null,
+      "after": "21"
+    },
+    "CONFIG_FOCUS_TIMER_TOUCH_INT_GPIO": {
+      "before": "38",
+      "after": "7"
+    },
+    "CONFIG_FOCUS_TIMER_EXT3_GPIO": {
+      "before": null,
+      "after": "39"
+    },
+    "CONFIG_FOCUS_TIMER_EXT4_GPIO": {
+      "before": null,
+      "after": "40"
+    }
+  },
+  "configuration_profiles_verified": [
+    "root",
+    "fresh_defaults",
+    "gcc_normalized",
+    "firmware_clang"
+  ],
+  "project_c_sources": [
+    "components/board/board_i2c.c",
+    "components/board/board_current.c",
+    "components/app_bus/app_bus.c",
+    "components/lcd_panel/lcd_panel.c",
+    "components/display_service/display_service.c",
+    "components/display_service/display_renderer.c",
+    "components/display_service/timer_ui.c",
+    "components/buzzer_service/buzzer_service.c",
+    "components/focus_stats/focus_stats.c",
+    "components/focus_stats/focus_record.c",
+    "components/ble_service/ble_service.c",
+    "components/ble_service/focus_protocol.c",
+    "components/app_core/app_core.c",
+    "components/app_core/timer_model.c",
+    "components/sc7a20h/sc7a20h.c",
+    "components/input_service/input_service.c",
+    "components/input_service/orientation.c",
+    "components/input_service/input_delivery.c",
+    "components/input_service/input_health.c",
+    "main/app_main.c"
+  ],
+  "hardware_connected": false,
+  "firmware_flashed": false
+}

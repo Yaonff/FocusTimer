@@ -1,4 +1,4 @@
-menu "Focus timer board (ESP32-S3-DEV-KIT-N8R8-M / PCB 2026-12-16)"
+menu "Focus timer board (ESP32-S3-DEV-KIT-N8R8-M / PCB v2 2026-12-20)"
 
     config FOCUS_TIMER_ACCEL_SDA_GPIO
         int "Accelerometer I2C SDA GPIO"
@@ -73,7 +73,7 @@ menu "Focus timer board (ESP32-S3-DEV-KIT-N8R8-M / PCB 2026-12-16)"
         default y
 
     config FOCUS_TIMER_BUZZER_GPIO
-        int "3V3 active-low buzzer module GPIO"
+        int "5V buzzer MOSFET enable GPIO (active high)"
         range 0 48
         default 15
 
@@ -100,11 +100,31 @@ menu "Focus timer board (ESP32-S3-DEV-KIT-N8R8-M / PCB 2026-12-16)"
     config FOCUS_TIMER_TOUCH_INT_GPIO
         int "Reserved TOUCH_INT_N input GPIO (-1 to leave unassigned)"
         range -1 48
-        default 38
+        default 7
         help
-            The schematic connects this signal to GPIO38, which also drives the
-            dev kit RGB LED data input. Never enable an RGB output on this net.
+            PCB v2 connects SC09B INT to GPIO7. GPIO38 stays reserved for the
+            dev kit RGB LED and is no longer shared with this interrupt.
             The SC09B driver is not enabled by this pin reservation.
+
+    config FOCUS_TIMER_EXT1_GPIO
+        int "Reserved H7.2 EXT1 GPIO (-1 to leave unassigned)"
+        range -1 48
+        default 16
+
+    config FOCUS_TIMER_EXT2_GPIO
+        int "Reserved H7.3 EXT2 GPIO (-1 to leave unassigned)"
+        range -1 48
+        default 21
+
+    config FOCUS_TIMER_EXT3_GPIO
+        int "Reserved H7.4 EXT3 GPIO (-1 to leave unassigned)"
+        range -1 48
+        default 39
+
+    config FOCUS_TIMER_EXT4_GPIO
+        int "Reserved H7.5 EXT4 GPIO (-1 to leave unassigned)"
+        range -1 48
+        default 40
 
     config FOCUS_TIMER_DEBUG_TX_GPIO
         int "Reserved H6 DBG_TX GPIO (not UART0 console)"

@@ -6,7 +6,7 @@ idf_component_register(
 
     PRIV_REQUIRES
         board
-        lis3dsh
+        sc7a20h
         esp_driver_i2c
         esp_driver_gpio
         freertos

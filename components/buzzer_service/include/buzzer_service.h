@@ -2,5 +2,5 @@
 #include "esp_err.h"
 
 esp_err_t buzzer_service_start(void);
-/* Nonblocking request: GPIO low for approximately 150ms, then high again. */
+/* Nonblocking request: PCB v2 BUZZ_EN high for ~150ms, then low again. */
 esp_err_t buzzer_service_beep_once(void);
