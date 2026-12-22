@@ -13,4 +13,6 @@ idf_component_register(
         log
         esp_common
         esp_timer
+        esp_psram
+        spi_flash
 )

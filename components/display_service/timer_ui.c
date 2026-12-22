@@ -258,6 +258,7 @@ static esp_err_t draw_status(const app_view_t *view, int rotation)
     char text[20];
     switch (view->state) {
     case APP_VIEW_RUNNING: strcpy(text, "RUN"); break;
+    case APP_VIEW_PAUSED: strcpy(text, "PAUSE"); break;
     case APP_VIEW_COMPLETED: strcpy(text, "DONE"); break;
     case APP_VIEW_INPUT_FAULT:
         snprintf(text, sizeof(text), "FAULT %d", view->fault_reason);

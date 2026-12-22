@@ -11,9 +11,11 @@ typedef enum {
     ORIENTATION_Z_NEG = 6,
 } orientation_t;
 
-/* Last confirmed direction, latched across motion. Marker changes on a new face.
- * Report timestamps describe delivery freshness, not continuous stillness. */
+/* A live, settled pose; UNKNOWN while moving or awaiting confirmation.
+ * Confirmations have unique markers, including re-settling the same face.
+ * Disruption is latched only from real samples, never from a sampling gap. */
 typedef struct {
     orientation_t orientation;
     int64_t stable_since_us;
+    int64_t disrupted_at_us; /* Start of the last qualified motion episode. */
 } orientation_state_t;

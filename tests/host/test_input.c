@@ -259,16 +259,16 @@ static bool confirmation_and_same_face_suppression(void)
 {
     orientation_filter_t filter;
     orientation_filter_reset(&filter);
-    for (int64_t now = 0; now < 350000; now += 10000) {
+    for (int64_t now = 0; now < ORIENTATION_CONFIRM_US; now += 10000) {
         CHECK(!orientation_filter_update(&filter, ORIENTATION_X_POS, now));
     }
-    CHECK(orientation_filter_update(&filter, ORIENTATION_X_POS, 350000));
-    CHECK(filter.confirmed_since_us == 350000);
-    for (int64_t now = 360000; now <= 1000000; now += 10000) {
+    CHECK(orientation_filter_update(&filter, ORIENTATION_X_POS, ORIENTATION_CONFIRM_US));
+    CHECK(filter.confirmed_since_us == ORIENTATION_CONFIRM_US);
+    for (int64_t now = ORIENTATION_CONFIRM_US + 10000; now <= 2000000; now += 10000) {
         CHECK(!orientation_filter_update(&filter, ORIENTATION_X_POS, now));
     }
     CHECK(filter.stable == ORIENTATION_X_POS);
-    CHECK(filter.confirmed_since_us == 350000);
+    CHECK(filter.confirmed_since_us == ORIENTATION_CONFIRM_US);
     return true;
 }
 
@@ -285,23 +285,63 @@ static bool motion_and_sample_gap_require_reconfirmation(void)
     CHECK(filter.stable == ORIENTATION_UNKNOWN);
     CHECK(filter.confirmed_since_us == 0);
     CHECK(!orientation_filter_update(&filter, ORIENTATION_Y_NEG, 130000));
-    for (int64_t now = 140000; now < 480000; now += 10000) {
+    for (int64_t now = 140000; now < 1130000; now += 10000) {
         CHECK(!orientation_filter_update(&filter, ORIENTATION_Y_NEG, now));
     }
-    CHECK(orientation_filter_update(&filter, ORIENTATION_Y_NEG, 480000));
-    orientation_filter_check_timeout(&filter, 530001);
+    CHECK(orientation_filter_update(&filter, ORIENTATION_Y_NEG, 1130000));
+    orientation_filter_check_timeout(&filter, 1180001);
     CHECK(filter.stable == ORIENTATION_Y_NEG);
-    CHECK(filter.confirmed_since_us == 480000);
-    CHECK(!orientation_filter_update(&filter, ORIENTATION_UNKNOWN, 540000));
+    CHECK(!orientation_filter_get_state(&filter).orientation);
+    CHECK(filter.disrupted_at_us == 0); /* Missing samples are not motion. */
+    CHECK(filter.confirmed_since_us == 1130000);
+    CHECK(!orientation_filter_update(&filter, ORIENTATION_UNKNOWN, 1190000));
     CHECK(filter.stable == ORIENTATION_Y_NEG);
-    CHECK(!orientation_filter_update(&filter, ORIENTATION_Y_NEG, 550000));
-    CHECK(filter.confirmed_since_us == 480000);
-    for (int64_t now = 560000; now < 910000; now += 10000) {
+    CHECK(!orientation_filter_update(&filter, ORIENTATION_Y_NEG, 1200000));
+    CHECK(filter.confirmed_since_us == 1130000);
+    for (int64_t now = 1210000; now < 2210000; now += 10000) {
         CHECK(!orientation_filter_update(&filter, ORIENTATION_X_POS, now));
         CHECK(filter.stable == ORIENTATION_Y_NEG);
     }
-    CHECK(orientation_filter_update(&filter, ORIENTATION_X_POS, 910000));
+    CHECK(orientation_filter_update(&filter, ORIENTATION_X_POS, 2210000));
     CHECK(filter.stable == ORIENTATION_X_POS);
+    return true;
+}
+
+static bool same_label_rotation_is_not_stillness(void)
+{
+    orientation_filter_t filter;
+    orientation_filter_reset(&filter);
+    /* Every point is classified Y+, but the gravity vector keeps drifting. */
+    for (int i = 0; i <= 200; ++i) {
+        const int32_t x = (i % 80) * 5 - 200;
+        CHECK(orientation_classify_mg(x, 980, 0) == ORIENTATION_Y_POS);
+        CHECK(!orientation_filter_update_mg(&filter, x, 980, 0, 1000000 + i * 10000LL));
+    }
+    CHECK(!filter.live_valid && filter.stable == ORIENTATION_UNKNOWN);
+    for (int64_t t = 3010000; t <= 4010000; t += 10000) {
+        (void)orientation_filter_update_mg(&filter, 0, 1000, 0, t);
+    }
+    CHECK(filter.live_valid && filter.stable == ORIENTATION_Y_POS);
+    return true;
+}
+
+static bool disruption_and_confirmation_metadata_survive_delivery(void)
+{
+    input_delivery_t delivery;
+    CHECK(input_delivery_init(&delivery) == ESP_OK);
+    const orientation_state_t state = {
+        .orientation = ORIENTATION_X_POS, .stable_since_us = 3000000,
+        .disrupted_at_us = 1000000,
+    };
+    CHECK(fill_bus(8));
+    CHECK(input_delivery_confirm_state(&delivery, &state, 3000000) == ESP_OK);
+    CHECK(input_delivery_pump(&delivery) == ESP_OK);
+    clear_bus();
+    CHECK(input_delivery_pump(&delivery) == ESP_OK);
+    const app_event_t event = take_event();
+    CHECK(event.data.orientation_state.stable_since_us == 3000000);
+    CHECK(event.data.orientation_state.disrupted_at_us == 1000000);
+    vQueueDelete(delivery.pending);
     return true;
 }
 
@@ -320,8 +360,10 @@ int main(void)
         {"no-data boundary and startup grace", no_data_boundary_and_startup_grace},
         {"fresh samples extend deadline", fresh_samples_extend_no_data_deadline},
         {"six axes and motion rejection", six_axes_and_motion_rejection},
-        {"350ms confirmation and no duplicates", confirmation_and_same_face_suppression},
+        {"1s confirmation and no duplicates", confirmation_and_same_face_suppression},
         {"motion/gaps retain selection and restart only pending turns", motion_and_sample_gap_require_reconfirmation},
+        {"same direction label during rotation is not a settled pose", same_label_rotation_is_not_stillness},
+        {"motion and settlement markers survive a full event bus", disruption_and_confirmation_metadata_survive_delivery},
     };
     const size_t count = sizeof(cases) / sizeof(cases[0]);
     for (size_t i = 0; i < count; ++i) {

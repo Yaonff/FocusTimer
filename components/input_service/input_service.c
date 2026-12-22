@@ -15,13 +15,13 @@
 #include "freertos/task.h"
 #include "input_delivery.h"
 #include "input_health.h"
-#include "lis3dsh.h"
+#include "sc7a20h.h"
 #include "orientation.h"
+#include "timer_config.h"
 #include "sdkconfig.h"
 
 #define SENSOR_WAIT_MS 20
 #define SENSOR_LOG_MS 1000
-#define SENSOR_I2C_ADDRESS 0x1E
 #define SENSOR_TEST_AFTER_SAMPLES 100u
 #define ORIENTATION_STATE_PERIOD_US 200000LL
 
@@ -47,12 +47,10 @@ static void report_orientation_state(const orientation_filter_t *filter,
                                      int64_t now_us, orientation_state_t *last_attempt,
                                      int64_t *last_attempt_us)
 {
-    const orientation_state_t state = {
-        .orientation = filter->stable,
-        .stable_since_us = filter->confirmed_since_us,
-    };
+    const orientation_state_t state = orientation_filter_get_state(filter);
     const bool changed = state.orientation != last_attempt->orientation ||
-                         state.stable_since_us != last_attempt->stable_since_us;
+                         state.stable_since_us != last_attempt->stable_since_us ||
+                         state.disrupted_at_us != last_attempt->disrupted_at_us;
     if (delivery->stopped || uxQueueMessagesWaiting(delivery->pending) != 0 ||
         (!changed && now_us - *last_attempt_us < ORIENTATION_STATE_PERIOD_US)) {
         return;
@@ -75,7 +73,7 @@ static void sensor_task(void *arg)
     input_delivery_t delivery;
     ESP_ERROR_CHECK(input_delivery_init(&delivery));
 
-    /* Startup gate: no reads until configuration and lis3dsh_start finish. */
+    /* Startup gate: no reads until configuration and sc7a20h_start finish. */
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
 
     orientation_filter_t filter;
@@ -132,16 +130,16 @@ static void sensor_task(void *arg)
             ++timeout_total;
         }
 
-        lis3dsh_sample_t sample = {0};
+        sc7a20h_sample_t sample = {0};
         esp_err_t err;
 #if defined(CONFIG_INPUT_TEST_I2C_FAILURE)
         err = sample_total >= SENSOR_TEST_AFTER_SAMPLES
-                  ? ESP_ERR_TIMEOUT : lis3dsh_read_sample(sensor, &sample);
+                  ? ESP_ERR_TIMEOUT : sc7a20h_read_sample(sensor, &sample);
 #elif defined(CONFIG_INPUT_TEST_NO_DATA)
         err = sample_total >= SENSOR_TEST_AFTER_SAMPLES
-                  ? ESP_ERR_NOT_FINISHED : lis3dsh_read_sample(sensor, &sample);
+                  ? ESP_ERR_NOT_FINISHED : sc7a20h_read_sample(sensor, &sample);
 #else
-        err = lis3dsh_read_sample(sensor, &sample);
+        err = sc7a20h_read_sample(sensor, &sample);
 #endif
         const int64_t now_us = esp_timer_get_time();
 
@@ -149,7 +147,7 @@ static void sensor_task(void *arg)
         const bool must_stop = input_health_check(&health, err, now_us, &fault);
         if (err != ESP_OK && err != ESP_ERR_NOT_FINISHED) {
             /* Interrupt the pending candidate; retain the confirmed face. */
-            orientation_filter_update(&filter, ORIENTATION_UNKNOWN, now_us);
+            orientation_filter_invalidate(&filter);
             ESP_LOGW("SENSOR", "I2C error %u/%u: %s",
                      health.consecutive_errors,
                      (unsigned int)INPUT_MAX_READ_ERRORS, esp_err_to_name(err));
@@ -164,10 +162,8 @@ static void sensor_task(void *arg)
         }
         if (err == ESP_ERR_NOT_FINISHED) {
             orientation_filter_check_timeout(&filter, now_us);
-            if (filter.stable == ORIENTATION_UNKNOWN) {
-                report_orientation_state(&filter, &delivery, now_us,
-                                         &last_state_attempt, &last_state_attempt_us);
-            }
+            report_orientation_state(&filter, &delivery, now_us,
+                                     &last_state_attempt, &last_state_attempt_us);
             continue;
         }
         if (err != ESP_OK) {
@@ -177,15 +173,16 @@ static void sensor_task(void *arg)
         }
 
         ++sample_total;
-        /* Fixed to the already validated +/-2g scale: 0.06 mg per digit. */
-        const int32_t x_mg = (int32_t)sample.x * 6 / 100;
-        const int32_t y_mg = (int32_t)sample.y * 6 / 100;
-        const int32_t z_mg = (int32_t)sample.z * 6 / 100;
+        /* SC7A20H driver normalizes its 12-bit +/-2g samples into mg. */
+        const int32_t x_mg = sample.x_mg;
+        const int32_t y_mg = sample.y_mg;
+        const int32_t z_mg = sample.z_mg;
         const orientation_t instant =
             orientation_classify_mg(x_mg, y_mg, z_mg);
-        if (orientation_filter_update(&filter, instant, now_us)) {
+        if (orientation_filter_update_mg(&filter, x_mg, y_mg, z_mg, now_us)) {
+            const orientation_state_t confirmed = orientation_filter_get_state(&filter);
             const esp_err_t send_err =
-                input_delivery_confirm(&delivery, filter.stable, now_us);
+                input_delivery_confirm_state(&delivery, &confirmed, now_us);
             if (send_err == ESP_ERR_TIMEOUT) {
                 /* The helper has already latched the overflow fault. */
                 stop_sensor_interrupt();
@@ -200,12 +197,13 @@ static void sensor_task(void *arg)
         /* Successful sampling path: at most one statistics log per second. */
         const TickType_t now = xTaskGetTickCount();
         if ((TickType_t)(now - last_log) >= pdMS_TO_TICKS(SENSOR_LOG_MS)) {
-            ESP_LOGI("SENSOR", "X=%d Y=%d Z=%d notify=%lu timeout=%lu samples=%lu",
-                     (int)sample.x, (int)sample.y, (int)sample.z,
+            ESP_LOGI("SENSOR", "SC7A20H mg=(%d,%d,%d) notify=%lu timeout=%lu samples=%lu",
+                     (int)sample.x_mg, (int)sample.y_mg, (int)sample.z_mg,
                      (unsigned long)notify_total, (unsigned long)timeout_total,
                      (unsigned long)sample_total);
-            ESP_LOGI("ORIENT", "instant=%d stable=%d mg=(%ld,%ld,%ld)",
-                     (int)instant, (int)filter.stable,
+            ESP_LOGI("ORIENT", "instant=%s(%d) stable=%s(%d) settled=%d mg=(%ld,%ld,%ld)",
+                     timer_orientation_name(instant), (int)instant,
+                     timer_orientation_name(filter.stable), (int)filter.stable, filter.live_valid,
                      (long)x_mg, (long)y_mg, (long)z_mg);
             last_log = now;
         }
@@ -225,17 +223,19 @@ void input_service_start(void)
 
     const i2c_device_config_t sensor_config = {
         .dev_addr_length = I2C_ADDR_BIT_LEN_7,
-        .device_address = SENSOR_I2C_ADDRESS,
+        .device_address = board->accelerometer_i2c_address,
         .scl_speed_hz = 100000,
     };
     i2c_master_dev_handle_t sensor = NULL;
     ESP_ERROR_CHECK(i2c_master_bus_add_device(
         board_i2c_get_bus(), &sensor_config, &sensor));
-    uint8_t id = 0;
-    ESP_ERROR_CHECK(lis3dsh_read_id(sensor, &id));
-    ESP_ERROR_CHECK(
-        id == LIS3DSH_WHO_AM_I_VALUE ? ESP_OK : ESP_ERR_INVALID_RESPONSE);
-    ESP_ERROR_CHECK(lis3dsh_configure(sensor));
+    sc7a20h_identity_t identity = {0};
+    const esp_err_t identity_err = sc7a20h_identify(sensor, &identity);
+    ESP_LOGI("SENSOR", "SC7A20H I2C=0x%02X WHO_AM_I=0x%02X VERSION=0x%02X",
+             (unsigned)board->accelerometer_i2c_address, (unsigned)identity.who_am_i,
+             (unsigned)identity.version);
+    ESP_ERROR_CHECK(identity_err);
+    ESP_ERROR_CHECK(sc7a20h_configure(sensor));
 
     const gpio_num_t int1_gpio = (gpio_num_t)board->accelerometer_int1_gpio;
     const gpio_config_t int1_config = {
@@ -254,7 +254,7 @@ void input_service_start(void)
     ESP_ERROR_CHECK(created == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
     ESP_ERROR_CHECK(gpio_isr_handler_add(int1_gpio, sensor_int1_isr, s_sensor_task));
     ESP_ERROR_CHECK(gpio_set_intr_type(int1_gpio, GPIO_INTR_POSEDGE));
-    ESP_ERROR_CHECK(lis3dsh_start(sensor));
+    ESP_ERROR_CHECK(sc7a20h_start(sensor));
     ESP_ERROR_CHECK(gpio_intr_enable(int1_gpio));
 
     /* Also covers a DRDY line that was already high before interrupt enable. */

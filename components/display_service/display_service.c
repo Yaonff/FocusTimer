@@ -1,11 +1,12 @@
 #include "display_service.h"
 
 #include <stdbool.h>
+#include "board.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "lcd_panel.h"
-#include "timer_ui.h"
+#include "display_renderer.h"
 
 static QueueHandle_t s_mailbox;
 static TaskHandle_t s_task;
@@ -14,14 +15,13 @@ static void display_task(void *arg)
 {
     (void)arg;
     ESP_ERROR_CHECK(lcd_panel_init());
-    app_view_t previous = {0};
-    bool first = true;
+    display_renderer_t renderer;
+    display_renderer_init(&renderer);
     for (;;) {
         app_view_t view;
         if (xQueueReceive(s_mailbox, &view, portMAX_DELAY) == pdTRUE) {
-            ESP_ERROR_CHECK(timer_ui_render(&view, &previous, first));
-            previous = view;
-            first = false;
+            ESP_ERROR_CHECK(display_renderer_show(&renderer, &view,
+                (unsigned)board_get_config()->lcd_backlight_percent));
         }
     }
 }
